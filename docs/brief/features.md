@@ -381,10 +381,10 @@ American name — with the owner's **fixed caption** tagging their Telegram
 account. No model writes it (the AI birthday message was removed on
 2026-10-23). The staff list, its American names, Telegram accounts and photos
 are kept in Birthdays → **Employees** (Users → Company Employees until
-October 2026, and before that the always-empty "Dispatchers" filter); names
-and dates on the page's first tab, Birthdays. Telegram accounts can be
-*suggested* from the accounts the bot has seen — by display name, never by
-username — and a suggestion never overwrites one a person typed or confirmed.
+October 2026); names and dates on the first tab, Birthdays. Photos go one by
+one or **many at once from a ZIP**, matched by file name and checked before
+Save. Telegram accounts are *suggested* from the accounts the bot has seen —
+by display name, never by username — and never over one a person confirmed.
 Exactly one card per employee per day. The same card shows on the race boards
 for a day once it is out. See
 [`docs/architecture/employee-birthday-cards.md`](../architecture/employee-birthday-cards.md).

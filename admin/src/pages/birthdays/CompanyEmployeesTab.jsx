@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../../api";
+import BulkPhotoUpload from "./BulkPhotoUpload";
 
 /**
  * Communications → Birthdays → Employees: every employee with the American
@@ -113,6 +114,7 @@ export default function CompanyEmployeesTab() {
   const [search, setSearch] = useState("");
   const [suggesting, setSuggesting] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [bulk, setBulk] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -174,10 +176,15 @@ export default function CompanyEmployeesTab() {
         <button className="btn btn-secondary" onClick={suggest} disabled={suggesting}>
           {suggesting ? "Matching…" : "Suggest Telegram accounts"}
         </button>
+        <button className="btn btn-secondary" onClick={() => setBulk(true)} disabled={bulk || loading}>
+          Upload many photos
+        </button>
         <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>
           {employees.length} employees · {noTelegram} without Telegram · {toCheck} to check · {noPhoto} without photo
         </span>
       </div>
+
+      {bulk && <BulkPhotoUpload employees={employees} onDone={load} onClose={() => setBulk(false)} />}
 
       {loading ? (
         <div className="loading"><div className="spinner"></div> Loading…</div>
