@@ -117,6 +117,22 @@ an 800 × 800 JPEG cropped to keep the face, and stored in `employee_photos` —
 table of their own, so the employee list never reads the bytes. **Photos and
 real names are never committed to the repository.**
 
+**Many at once** (owner, 30 November 2026: 86 employees, 4 with a photo, and
+a folder of the rest): **Upload many photos** takes a ZIP — or many photos
+chosen together — and reads it **in the browser** (`fflate`), so nothing
+leaves the computer before Save. Each photo is matched to an employee by its
+**file name** (`admin/src/pages/birthdays/photoMatch.js`): every word of the
+employee's first and last name must be in it, in any order; apostrophes, case
+and "o'g'li" / "qizi" do not count, the usual Uzbek spellings (KH = X, DJ = J,
+YE = E…) are one name, a long word may be one letter off; a surname alone never
+matches, two people who fit equally are left to choose, and one person's second
+photo steps aside. Every match is shown with the photo and can be changed or
+skipped. **Save** sends them one at a time through the same `PUT /:id/photo`
+as the single upload, so each is checked and re-encoded exactly the same way;
+an employee who already has a photo keeps it unless "Replace" is ticked, and a
+photo that fails is named while the rest are saved
+(`admin/src/pages/birthdays/BulkPhotoUpload.jsx`).
+
 ## Which Telegram account is whose — a suggestion, never a decision
 
 The owner: "try to guess them from the Telegram users we already have; the ones
