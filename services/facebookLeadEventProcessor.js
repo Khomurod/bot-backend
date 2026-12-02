@@ -24,6 +24,9 @@
  *                             their own template, and signs `{rep_name}`.
  *   5. mirror + notice        so a reply typed in Telegram reaches the driver
  *                             FROM THE SAME NUMBER that first texted them.
+ *                             The lead and the notice are also copied to that
+ *                             recruiter's private chat with the leads bot when
+ *                             it is linked (services/facebookLeads/recruiterDm).
  *
  * A RETRY DOES NOT REPEAT WHAT ALREADY HAPPENED. When a later step throws, the
  * queue runs the whole event again, so each step that reaches the outside world
@@ -42,6 +45,7 @@
 const db = require('../database/db');
 const { decryptText } = require('../lib/security/facebookCrypto');
 const { sendAutoMessageSentNotice } = require('./facebookLeadSmsMirrorService');
+const { sendLeadToRecruiter } = require('./facebookLeads/recruiterDm');
 const { safeSend } = require('./telegramHtml');
 const { fetchLeadById } = require('./facebookGraphService');
 const { buildLeadFieldMap, formatLeadMessage } = require('./facebookLeadFormatter');
@@ -397,7 +401,7 @@ async function processLeadEvent(eventRow, { telegram }) {
 
   if (smsResult.ok && smsBody) {
     try {
-      await sendAutoMessageSentNotice(telegram, connection.telegram_group_id, {
+      const notice = await sendAutoMessageSentNotice(telegram, connection.telegram_group_id, {
         phone,
         smsBody,
         leadName: fullName,
@@ -409,6 +413,11 @@ async function processLeadEvent(eventRow, { telegram }) {
         fromNumber: sender?.fromNumber || null,
         senderNote: sender?.fallbackNote || null,
         fallbackReason: sender?.fallbackReason || null,
+      });
+      // Texted from a recruiter's OWN number: the lead in their private chat
+      // too, when it is linked (owner, 2 December 2026). Never throws.
+      await sendLeadToRecruiter({
+        recruiterId: sender?.recruiterId || null, leadText: formatLeadMessage(leadData), notice, telegram,
       });
     } catch (noticeErr) {
       console.error('[FacebookWebhook] Auto-message notice failed:', noticeErr.message);

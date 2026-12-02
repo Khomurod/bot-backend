@@ -161,5 +161,22 @@ test("a sender fallback keeps the assignee's name — the lead is still theirs",
     assert.equal(calls.sends[0].message, 'Hi Alex, this is Sofia.');
     assert.equal(calls.notices[0].fromNumber, '+14704804679', 'from the shared number…');
     assert.match(calls.notices[0].senderNote, /could not authenticate/, '…and the operator is told why');
+    // On no recruiter's number, so on no recruiter's private chat.
+    assert.equal(calls.privateLeads[0].recruiterId, null);
+  } finally { restore(); }
+});
+
+test('a lead texted from a recruiter\'s own number also goes to their private chat, with the group\'s notice', async () => {
+  // Owner, 2 December 2026: the group keeps everything; the recruiter ALSO gets
+  // it privately when their Telegram is linked (services/facebookLeads/recruiterDm).
+  const { processor, telegram, calls, restore } = loadProcessor();
+  try {
+    await processor.processLeadEvent(EVENT, { telegram });
+    assert.equal(calls.privateLeads.length, 1);
+    const [sent] = calls.privateLeads;
+    assert.equal(sent.recruiterId, 7);
+    assert.match(sent.leadText, /Alex Driver/, 'the same lead card the group got');
+    assert.equal(sent.notice.mirrorId, 55, 'a reply to it answers to the notice\'s conversation');
+    assert.equal(sent.telegram, telegram, 'from the same bot');
   } finally { restore(); }
 });

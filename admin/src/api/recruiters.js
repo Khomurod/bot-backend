@@ -158,3 +158,22 @@ export async function getPublicRecruiterStats(params = {}) {
   return res.json();
 }
 
+
+// ─── The leads bot in a recruiter's private chat ───
+
+/** Who pressed Start in the leads bot, and whom each is linked to. */
+export async function getLeadsBotStarts() {
+  const res = await fetch(`${API_BASE}/recruiters/leads-bot-starts`, { headers: getHeaders() });
+  if (!res.ok) { await handleApiError(res); }
+  const data = await res.json();
+  return Array.isArray(data.starts) ? data.starts : [];
+}
+
+/** Link (a Telegram id) or unlink (null) a recruiter's Telegram. */
+export async function setRecruiterTelegram(id, telegramUserId) {
+  const res = await fetch(`${API_BASE}/recruiters/${id}/telegram`, {
+    method: 'PUT', headers: getHeaders(), body: JSON.stringify({ telegramUserId: telegramUserId || null }),
+  });
+  if (!res.ok) { await handleApiError(res); }
+  return res.json();
+}

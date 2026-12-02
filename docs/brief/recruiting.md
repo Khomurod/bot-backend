@@ -69,6 +69,14 @@ the same treatment home time got, and for the same reason.
   such reply failed with "No auto-SMS mirror found". Every other test patched
   the function away; `test_rc_forward.TestInboundSmsMirrorRegistration` runs
   its real body.
+- **The leads bot also works in a recruiter's private chat** (owner,
+  2 December 2026). The group keeps everything; a recruiter who pressed Start
+  in the leads bot and was linked on their card (Settings → Recruiters &
+  Numbers → Telegram) also gets privately the leads, texts and answers on THEIR
+  number, and can answer there: the SMS leaves from their number and the answer
+  is shown in the group. A copy is a link to the group's mirror row
+  (`recruiter_dm_messages`), never a second row; an unlinked chat cannot send.
+  `docs/architecture/leads-bot-private-chat.md`.
 - **The lead's text comes from whoever Bitrix24 assigned it to.** Bitrix assigns
   asynchronously, so `facebookLeadSmsSender.js` re-reads `crm.lead.get` on a
   bounded poll (the *assignee wait* setting, default 25s at 5s intervals) —

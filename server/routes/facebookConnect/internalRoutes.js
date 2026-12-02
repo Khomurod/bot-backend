@@ -1,8 +1,9 @@
 /**
  * Internal server-to-server endpoints called by the Python leads engine
  * (leads-bot/): webhook ingest, /connect command setup, SMS mirror
- * registration, the Telegram SMS reply relay, and the recruiter extension list
- * the inbound-SMS subscription is built from.
+ * registration, the Telegram SMS reply relay (in the group, or in a
+ * recruiter's private chat), /start in a private chat, and the recruiter
+ * extension list the inbound-SMS subscription is built from.
  *
  * Every route is behind internalSharedSecretGuard — these are NOT public. They
  * keep their full paths (/api/internal/facebook/*) because the Python side
@@ -18,6 +19,7 @@ const {
   registerSmsMirror,
 } = require('../../../services/facebookLeadSmsMirrorService');
 const { enqueueVerifiedFacebookPayload } = require('../../../services/facebookWebhookService');
+const { recordStart } = require('../../../services/facebookLeads/recruiterTelegramLink');
 const rc = require('../../../database/ringcentral');
 
 function createFacebookInternalRoutes({ db, internalSharedSecretGuard }) {
@@ -168,6 +170,8 @@ function createFacebookInternalRoutes({ db, internalSharedSecretGuard }) {
         replyToMessageId,
         replyText,
         userReplyMessageId: Number.isFinite(userReplyMessageId) ? userReplyMessageId : null,
+        // Who typed it, for the copy in the recruiter's private chat.
+        fromName: typeof req.body?.fromName === 'string' ? req.body.fromName.slice(0, 100) : null,
       });
       return res.json({ status: 'ok', ...result });
     } catch (err) {
@@ -179,6 +183,27 @@ function createFacebookInternalRoutes({ db, internalSharedSecretGuard }) {
         error: err.message || 'Failed to send SMS reply',
         detail: err.smsResult?.detail || null,
       });
+    }
+  });
+
+  /**
+   * /start in a private chat with the leads bot: remember the person so an
+   * administrator can link them to a recruiter, and hand back what the bot
+   * should answer. Names and the Telegram id only.
+   */
+  router.post('/api/internal/leads-bot/start', internalSharedSecretGuard, async (req, res) => {
+    try {
+      const result = await recordStart({
+        telegramUserId: req.body?.telegramUserId,
+        firstName: typeof req.body?.firstName === 'string' ? req.body.firstName.slice(0, 100) : null,
+        lastName: typeof req.body?.lastName === 'string' ? req.body.lastName.slice(0, 100) : null,
+        username: typeof req.body?.username === 'string' ? req.body.username.slice(0, 64) : null,
+      });
+      return res.json({ status: 'ok', ...result });
+    } catch (err) {
+      const status = err.statusCode || 500;
+      if (status >= 500) console.error('[API] Leads bot /start failed:', err.message);
+      return res.status(status).json({ error: err.message || 'Failed to record /start' });
     }
   });
 

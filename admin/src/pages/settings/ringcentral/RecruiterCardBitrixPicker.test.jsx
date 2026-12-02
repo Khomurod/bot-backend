@@ -65,7 +65,7 @@ test("the picker lists Bitrix users, with position and deactivated state", async
   view.rerender(
     <RecruiterCard recruiter={RECRUITER} onMessage={() => {}} bitrixUsers={USERS} loadBitrixUsers={loadBitrixUsers} />
   );
-  const select = await screen.findByRole("combobox");
+  const select = await screen.findByRole("combobox", { name: "Bitrix user for Alex Smith" });
   expect(select).toBeTruthy();
   expect(screen.getByRole("option", { name: /#17 · Alex Smith · Recruiter/ })).toBeTruthy();
   expect(screen.getByRole("option", { name: /#21 · Dana Vaughn · deactivated/ })).toBeTruthy();
@@ -85,7 +85,7 @@ test("an empty directory is stated, not left as a button that does nothing", asy
   expect(onMessage.mock.calls[0][0].type).toBe("error");
   expect(onMessage.mock.calls[0][0].text).toMatch(/no users/i);
   expect(onMessage.mock.calls[0][0].text).toMatch(/"user" scope/);
-  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Bitrix user for Alex Smith" })).toBeNull();
 });
 
 test("a failed read is not talked over — the page already reported it", async () => {
@@ -95,7 +95,7 @@ test("a failed read is not talked over — the page already reported it", async 
   fireEvent.click(screen.getByRole("button", { name: /Pick from Bitrix/i }));
   await waitFor(() => expect(loadBitrixUsers).toHaveBeenCalled());
   expect(onMessage).not.toHaveBeenCalled();
-  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Bitrix user for Alex Smith" })).toBeNull();
 });
 
 test("typing the id by hand still works, and is still explained", async () => {

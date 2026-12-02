@@ -28,6 +28,7 @@ const PATHS = {
   sender: require.resolve('../../services/facebookLeadSmsSender'),
   bitrix: require.resolve('../../services/bitrix24Service'),
   screening: require.resolve('../../services/facebookLeadScreening'),
+  recruiterDm: require.resolve('../../services/facebookLeads/recruiterDm'),
   processor: require.resolve('../../services/facebookLeadEventProcessor'),
 };
 
@@ -78,6 +79,7 @@ function loadProcessor({
   const calls = {
     telegram: [], notices: [], bitrix: [], leads: [], senderWrites: [], sends: [],
     textedChecks: [], resolves: [], autoSmsArgs: [], configLoads: [], screenedOut: [], flagged: [],
+    privateLeads: [],
   };
 
   require.cache[PATHS.db] = {
@@ -98,7 +100,18 @@ function loadProcessor({
   };
   require.cache[PATHS.crypto] = { exports: { decryptText: () => 'page-token' } };
   require.cache[PATHS.mirror] = {
-    exports: { sendAutoMessageSentNotice: async (telegram, chatId, payload) => { calls.notices.push(payload); return { ok: true }; } },
+    exports: {
+      sendAutoMessageSentNotice: async (telegram, chatId, payload) => {
+        calls.notices.push(payload);
+        return {
+          ok: true, mirrorId: 55, telegramChatId: chatId, telegramMessageId: 900,
+        };
+      },
+    },
+  };
+  // The recruiter's private chat (its own suite is tests/leadsBotPrivateChat.test.js).
+  require.cache[PATHS.recruiterDm] = {
+    exports: { sendLeadToRecruiter: async (args) => { calls.privateLeads.push(args); return { ok: true }; } },
   };
   require.cache[PATHS.telegramHtml] = { exports: { safeSend: async (fn) => fn() } };
   require.cache[PATHS.graph] = {

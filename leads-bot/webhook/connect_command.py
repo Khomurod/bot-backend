@@ -13,7 +13,9 @@ shared group would be worse than not answering.
 
 Replies in the hub group are relayed back out as SMS through the Node hub, and
 each inbound SMS registers a mirror so a reply knows which number it belongs
-to. A reply with no registered mirror is reported, never guessed at.
+to. A reply with no registered mirror is reported, never guessed at. Since
+2 December 2026 a reply in a recruiter's PRIVATE chat with the bot is relayed
+the same way (./private_chat.py answers /start and the rest of that chat).
 
 This module owns `_telegram_update_offset` and `_telegram_bot_username`; both
 are set through the functions here and read nowhere else.
@@ -27,6 +29,7 @@ import httpx
 
 from config import LEADS_INTERNAL_SHARED_SECRET, LOCAL_API_BASE_URL, TELEGRAM_CHAT_ID
 
+from .private_chat import _handle_private_message
 from .telegram_client import (
     _delete_leads_bot_webhook,
     _is_leads_hub_chat,
@@ -265,6 +268,7 @@ async def _request_telegram_sms_reply(
     reply_to_message_id: int,
     reply_text: str,
     user_reply_message_id: int | None = None,
+    from_name: str | None = None,
 ) -> dict:
     """Ask Node to send a RingCentral SMS for a reply to an auto-SMS mirror."""
     if not LEADS_INTERNAL_SHARED_SECRET:
@@ -278,6 +282,8 @@ async def _request_telegram_sms_reply(
     }
     if user_reply_message_id is not None:
         payload["userReplyMessageId"] = user_reply_message_id
+    if from_name:
+        payload["fromName"] = from_name
 
     headers = {"x-internal-shared-secret": LEADS_INTERNAL_SHARED_SECRET}
     async with httpx.AsyncClient(timeout=30) as client:
@@ -292,10 +298,15 @@ async def _request_telegram_sms_reply(
 
 
 async def _handle_leads_hub_reply(message: dict) -> None:
-    """Forward a Telegram reply to a tracked SMS mirror as RingCentral SMS."""
+    """Forward a Telegram reply to a tracked SMS mirror as RingCentral SMS.
+
+    In the group, or in a recruiter's PRIVATE chat with the bot, replying to a
+    copy the hub sent there. The hub checks that a private chat is still
+    linked to its recruiter before anything is sent.
+    """
     chat = message.get("chat") or {}
     chat_type = chat.get("type")
-    if chat_type not in {"group", "supergroup"}:
+    if chat_type not in {"group", "supergroup", "private"}:
         return
 
     chat_id = chat.get("id")
@@ -316,12 +327,16 @@ async def _handle_leads_hub_reply(message: dict) -> None:
     if not mirror_message_id:
         return
 
+    from_name = " ".join(
+        part for part in (sender.get("first_name"), sender.get("last_name")) if part
+    ).strip() or None
     try:
         await _request_telegram_sms_reply(
             telegram_chat_id=chat_id,
             reply_to_message_id=mirror_message_id,
             reply_text=reply_text,
             user_reply_message_id=user_reply_message_id,
+            from_name=from_name,
         )
         logger.info(
             "Telegram reply in leads hub forwarded via SMS (mirror msg %s).",
@@ -334,7 +349,7 @@ async def _handle_leads_hub_reply(message: dict) -> None:
                 "Not linked to a tracked SMS — reply to an auto-SMS copy "
                 "or an incoming driver message."
             )
-        elif status == 400:
+        elif status in (400, 403):
             err_text = str(exc)
         else:
             err_text = f"Could not send SMS: {exc}"
@@ -376,6 +391,10 @@ async def _poll_connect_commands():
             _telegram_update_offset = update["update_id"] + 1
             message = update.get("message")
             if message:
+                # /start and plain messages in a private chat; a reply there
+                # falls through to the SMS relay like a reply in the group.
+                if await _handle_private_message(message):
+                    continue
                 await _handle_leads_hub_reply(message)
                 await _handle_connect_command_message(message)
 

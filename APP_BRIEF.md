@@ -153,7 +153,7 @@ Hard constraints of this deployment:
 | Bot | Token env | Role | Owner |
 |---|---|---|---|
 | Wenze Support / feedback bot | `BOT_TOKEN` | Main bot: feedback, broadcasts, dispatch commands, home time, bonuses, creator panel | this repo, `bot/` |
-| Wenze lead bot | `TELEGRAM_BOT_TOKEN` | Facebook leads, auto-SMS, RingCentral replies | `leads-bot/` + `services/leadsTelegramClient.js` |
+| Wenze lead bot | `TELEGRAM_BOT_TOKEN` | Facebook leads, auto-SMS, RingCentral replies; in the leads group and, for a linked recruiter, also privately (`docs/architecture/leads-bot-private-chat.md`) | `leads-bot/` + `services/leadsTelegramClient.js` |
 | Samsara notification bot | `SAMSARA_BOT_TOKEN` (in the other repo) | Dashcam safety alerts | `samsara-integration` |
 
 - **Only long-polling must be exclusive** — a token may be *sent* on from
