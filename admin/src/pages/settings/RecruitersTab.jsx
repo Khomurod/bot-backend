@@ -31,6 +31,13 @@ export default function RecruitersTab() {
   const [message, setMessage] = useState(null);
   const [open, setOpen] = useState(null); // "invite" | "add" | null
 
+  // Who pressed Start in the leads bot, for each card's Telegram picker. Not
+  // being able to read it only empties the pickers; the list still shows.
+  const [telegramStarts, setTelegramStarts] = useState(null);
+  const loadStarts = useCallback(async () => {
+    try { setTelegramStarts(await api.getLeadsBotStarts()); } catch (_) { setTelegramStarts(null); }
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -42,12 +49,14 @@ export default function RecruitersTab() {
       setLoadError(err);
       setRecruiters(null);
     } finally { setLoading(false); }
-  }, []);
+    loadStarts();
+  }, [loadStarts]);
   useEffect(() => { load(); }, [load]);
 
   const refreshRecruiters = useCallback(async () => {
     setRecruiters(await api.getRecruiters());
-  }, []);
+    loadStarts();
+  }, [loadStarts]);
 
   // The Bitrix user directory, fetched at most once per visit and shared by
   // every recruiter row's picker — each card asking for its own copy would be
@@ -118,6 +127,7 @@ export default function RecruitersTab() {
             onMessage={setMessage}
             bitrixUsers={bitrixUsers}
             loadBitrixUsers={loadBitrixUsers}
+            telegramStarts={telegramStarts}
           />
         ))
       )}

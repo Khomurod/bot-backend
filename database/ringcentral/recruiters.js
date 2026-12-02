@@ -130,6 +130,8 @@ function toAdminRecruiter(row) {
     rcAuthorizedAt: row.rc_authorized_at || null,
     rcTokenRefreshedAt: row.rc_token_refreshed_at || null,
     rcAuthError: row.rc_auth_error || null,
+    // The leads bot also writes to this person privately (migration 0114).
+    telegramUserId: row.telegram_user_id != null ? String(row.telegram_user_id) : null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

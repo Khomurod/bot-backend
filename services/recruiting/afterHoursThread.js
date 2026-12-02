@@ -6,7 +6,8 @@
  * Two jobs, both of them plumbing, kept out of both neighbours:
  *
  *   1. Post what Wenze said into the recruiter's Telegram lead thread, and
- *      record it as an `outbound_ai` mirror row.
+ *      record it as an `outbound_ai` mirror row (and a copy in the
+ *      recruiter's private chat with the leads bot, when it is linked).
  *   2. Offer an inbound candidate SMS to `afterHoursReply.considerReply`,
  *      fire-and-forget.
  *
@@ -35,6 +36,7 @@ function defaultDeps() {
   return {
     db: require('../../database/db'),
     considerReply: require('./afterHoursReply').considerReply,
+    sendToRecruiter: require('../facebookLeads/recruiterDm').sendToRecruiter,
     get telegram() {
       try { return getLeadsTelegram(); } catch (_) { return null; }
     },
@@ -92,8 +94,9 @@ async function postAiReplyToThread({
     console.warn('[RecruitingAfterHours] Telegram post failed:', err.message);
   }
 
+  let row = null;
   try {
-    await deps.db.insertFacebookLeadSmsMirror({
+    row = await deps.db.insertFacebookLeadSmsMirror({
       telegramChatId: resolvedChatId,
       telegramMessageId: messageId ?? -Date.now(),
       driverPhone: phone,
@@ -107,6 +110,17 @@ async function postAiReplyToThread({
   } catch (err) {
     console.warn('[RecruitingAfterHours] could not record the reply:', err.message);
     return { ok: false, reason: 'mirror_insert_failed', messageId };
+  }
+
+  // The same card in the private chat of the recruiter whose number answered,
+  // when it is linked: a copy of the group's, or the card itself when the
+  // group post failed. Never throws.
+  if (deps.sendToRecruiter && recruiter?.id) {
+    await deps.sendToRecruiter({
+      recruiterId: recruiter.id,
+      mirrorId: row?.id ?? null,
+      ...(messageId ? { copyFrom: { chatId: resolvedChatId, messageId } } : { html }),
+    });
   }
 
   return { ok: true, messageId, telegramChatId: resolvedChatId };

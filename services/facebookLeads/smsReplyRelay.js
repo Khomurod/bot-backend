@@ -19,12 +19,22 @@ const conversations = require('../../database/recruitingConversations');
 const { sendSms, sendSmsAsRecruiter } = require('../ringCentralSmsService');
 const { safeSend } = require('../telegramHtml');
 const { escapeHtml, findMirrorByTelegramMessage } = require('./smsMirrorLookup');
+const recruiterDm = require('./recruiterDm');
 
+/**
+ * @param {object} telegram  the leads bot
+ * @param {object} args
+ * @param {string|number} args.telegramChatId  where the reply was typed: the
+ *   group, or a recruiter's PRIVATE chat with the leads bot (a positive id)
+ * @param {string|null} [args.fromName]  who typed it, shown in the recruiter's
+ *   private chat when the reply was typed in the group
+ */
 async function handleTelegramSmsReply(telegram, {
   telegramChatId,
   replyToMessageId,
   replyText,
   userReplyMessageId = null,
+  fromName = null,
 }) {
   const text = String(replyText || '').trim();
   if (!text) {
@@ -33,7 +43,11 @@ async function handleTelegramSmsReply(telegram, {
     throw err;
   }
 
-  const mirror = await findMirrorByTelegramMessage(telegramChatId, replyToMessageId);
+  let mirror = await findMirrorByTelegramMessage(telegramChatId, replyToMessageId);
+  // Not a group message: a reply in a recruiter's private chat, to a copy.
+  // Throws a 403 when that chat is no longer linked to its recruiter.
+  const privateReply = mirror ? null : await recruiterDm.findPrivateReply(telegramChatId, replyToMessageId);
+  if (privateReply) mirror = privateReply.mirror;
   if (!mirror) {
     const err = new Error('No auto-SMS mirror found for that message');
     err.statusCode = 404;
@@ -51,26 +65,30 @@ async function handleTelegramSmsReply(telegram, {
   // RECORD WHAT THE RECRUITER TYPED. This used to send and forget, so the
   // ledger held the company's opening line and the candidate's answers and
   // nothing in between — anybody reading the thread back, a person or a model,
-  // was reading half a conversation and could not tell it was half. Keyed on
-  // the recruiter's own Telegram message, a real id in the same chat.
+  // was reading half a conversation and could not tell it was half.
+  //
+  // THE GROUP AND THE PRIVATE CHAT TELL THE SAME STORY. A reply typed in the
+  // group is keyed on the recruiter's own message there and copied to the
+  // conversation owner's private chat; a reply typed privately is shown in the
+  // group and keyed on THAT post, so every mirror row stays a group message.
   if (userReplyMessageId) {
-    try {
-      await db.insertFacebookLeadSmsMirror({
-        telegramChatId: mirror.telegram_chat_id,
-        telegramMessageId: userReplyMessageId,
-        driverPhone: mirror.driver_phone,
-        smsBody: text,
-        leadName: mirror.lead_name || null,
-        pageId: mirror.page_id || null,
-        ringcentralMessageId: smsResult.messageId || null,
-        sourceType: 'outbound_recruiter',
-        recruiterId: sender.recruiterId,
-        fromNumber: sender.fromNumber,
+    let key = { telegramChatId: mirror.telegram_chat_id, telegramMessageId: userReplyMessageId };
+    if (privateReply) {
+      const posted = await recruiterDm.postPrivateReplyToGroup(telegram, {
+        mirror, recruiter: privateReply.recruiter, text, fromNumber: sender.fromNumber,
       });
-    } catch (recordErr) {
-      // The SMS is already gone. Losing its record is bad, and not worth
-      // failing a delivered reply over.
-      console.warn('[FacebookLeadSmsMirror] Could not record the recruiter reply:', recordErr.message);
+      // No group post: a negative id, as Wenze's own replies use, since
+      // Telegram's are positive and the two must never collide.
+      key = { telegramChatId: mirror.telegram_chat_id, telegramMessageId: posted || -Date.now() };
+    }
+    await recordRecruiterReply({ ...key, mirror, text, smsResult, sender });
+    if (privateReply) {
+      // The recruiter's own private message answers to the same conversation.
+      await linkPrivateMessage(telegramChatId, userReplyMessageId, mirror.id, privateReply.recruiter.id);
+    } else {
+      await recruiterDm.sendGroupReplyToRecruiter({
+        mirror, text, fromName, fromNumber: sender.fromNumber, telegram,
+      });
     }
     // A person has answered, so the conversation is theirs again and Wenze
     // must not resume it tonight.
@@ -78,7 +96,8 @@ async function handleTelegramSmsReply(telegram, {
   }
 
   if (telegram && userReplyMessageId) {
-    const confirmChatId = mirror.telegram_chat_id;
+    // Confirmed where it was typed: the group, or the private chat.
+    const confirmChatId = privateReply ? telegramChatId : mirror.telegram_chat_id;
     const fromLabel = sender.fromNumber ? ` from ${escapeHtml(sender.fromNumber)}` : '';
     const confirmText = `✅ Sent via SMS to ${escapeHtml(mirror.driver_phone)}${fromLabel}`;
     try {
@@ -99,6 +118,39 @@ async function handleTelegramSmsReply(telegram, {
     messageId: smsResult.messageId,
     conversationId: smsResult.conversationId,
   };
+}
+
+async function recordRecruiterReply({
+  telegramChatId, telegramMessageId, mirror, text, smsResult, sender,
+}) {
+  try {
+    await db.insertFacebookLeadSmsMirror({
+      telegramChatId,
+      telegramMessageId,
+      driverPhone: mirror.driver_phone,
+      smsBody: text,
+      leadName: mirror.lead_name || null,
+      pageId: mirror.page_id || null,
+      ringcentralMessageId: smsResult.messageId || null,
+      sourceType: 'outbound_recruiter',
+      recruiterId: sender.recruiterId,
+      fromNumber: sender.fromNumber,
+    });
+  } catch (recordErr) {
+    // The SMS is already gone. Losing its record is bad, and not worth
+    // failing a delivered reply over.
+    console.warn('[FacebookLeadSmsMirror] Could not record the recruiter reply:', recordErr.message);
+  }
+}
+
+async function linkPrivateMessage(chatId, messageId, mirrorId, recruiterId) {
+  try {
+    await db.linkRecruiterDmMessage({
+      telegramChatId: chatId, telegramMessageId: messageId, mirrorId, recruiterId,
+    });
+  } catch (err) {
+    console.warn(`[FacebookLeadSmsMirror] Could not link recruiter ${recruiterId}'s private reply: ${err.message}`);
+  }
 }
 
 /**

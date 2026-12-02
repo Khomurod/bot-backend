@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import * as api from "../../../api";
 import { KeyField } from "../fields";
 import { cleanBitrixUserId } from "./bitrixUserId";
+import RecruiterTelegram from "./RecruiterTelegram";
 
 /**
  * One recruiter row.
@@ -47,7 +48,9 @@ function SenderBadge({ recruiter }) {
   );
 }
 
-export default function RecruiterCard({ recruiter, onSaved, onDeleted, onMessage, bitrixUsers, loadBitrixUsers }) {
+export default function RecruiterCard({
+  recruiter, onSaved, onDeleted, onMessage, bitrixUsers, loadBitrixUsers, telegramStarts = null,
+}) {
   const [expanded, setExpanded] = useState(false);
   const [form, setForm] = useState({
     name: recruiter.name,
@@ -251,6 +254,9 @@ export default function RecruiterCard({ recruiter, onSaved, onDeleted, onMessage
             {recruiter.bitrixUserId ? `Bitrix #${recruiter.bitrixUserId}` : "No Bitrix user"}
           </span>
           <span className="badge badge-muted">{recruiter.usesCustomClient ? "Custom app creds" : "Shared app creds"}</span>
+          {recruiter.telegramUserId && (
+            <span className="badge badge-muted" title="Also gets leads and texts on this number privately from the leads bot">Telegram</span>
+          )}
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <button className="btn btn-ghost btn-sm" onClick={makeConnectLink}>Sign-in link</button>
@@ -317,6 +323,7 @@ export default function RecruiterCard({ recruiter, onSaved, onDeleted, onMessage
                 <select
                   className="form-input"
                   style={{ marginTop: 6 }}
+                  aria-label={`Bitrix user for ${recruiter.name}`}
                   value={String(form.bitrixUserId || "")}
                   onChange={(e) => setField("bitrixUserId", e.target.value)}
                 >
@@ -363,6 +370,8 @@ export default function RecruiterCard({ recruiter, onSaved, onDeleted, onMessage
               </div>
             </div>
           </div>
+
+          <RecruiterTelegram recruiter={recruiter} starts={telegramStarts} onSaved={onSaved} onMessage={onMessage} />
 
           <div style={{ marginBottom: 12, padding: 10, borderRadius: 8, background: "var(--neutral-soft)" }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 6 }}>Send a test text from this number</div>

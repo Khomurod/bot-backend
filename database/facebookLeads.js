@@ -11,6 +11,7 @@
  *   ./facebookLeads/autoMessages.js     admin-editable auto-SMS config
  *   ./facebookLeads/recruiterMessages.js  per-recruiter auto-SMS overrides
  *   ./facebookLeads/smsMirrors.js       the two-way SMS mirror ledger
+ *   ./facebookLeads/recruiterDm.js      the leads bot in a recruiter's private chat
  *
  * Nothing but re-exports belongs here — see CLAUDE.md → Module design.
  */
@@ -20,6 +21,7 @@ const webhookEvents = require('./facebookLeads/webhookEvents');
 const autoMessages = require('./facebookLeads/autoMessages');
 const recruiterMessages = require('./facebookLeads/recruiterMessages');
 const smsMirrors = require('./facebookLeads/smsMirrors');
+const recruiterDm = require('./facebookLeads/recruiterDm');
 
 module.exports = {
   ...connectSessions,
@@ -28,4 +30,5 @@ module.exports = {
   ...autoMessages,
   ...recruiterMessages,
   ...smsMirrors,
+  ...recruiterDm,
 };

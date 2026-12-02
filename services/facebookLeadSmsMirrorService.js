@@ -23,6 +23,7 @@ const { MIRROR_SOURCES } = require('../lib/recruiting/thread');
 const { considerAfterHoursReply } = require('./recruiting/afterHoursThread');
 const lookup = require('./facebookLeads/smsMirrorLookup');
 const replyRelay = require('./facebookLeads/smsReplyRelay');
+const recruiterDm = require('./facebookLeads/recruiterDm');
 
 const { escapeHtml, describeSender } = lookup;
 
@@ -88,7 +89,7 @@ async function sendAutoMessageSentNotice(telegram, chatId, {
     return { ok: false, reason: 'telegram_send_failed' };
   }
 
-  await db.insertFacebookLeadSmsMirror({
+  const row = await db.insertFacebookLeadSmsMirror({
     telegramChatId: resolvedChatId,
     telegramMessageId,
     driverPhone: phone,
@@ -105,7 +106,10 @@ async function sendAutoMessageSentNotice(telegram, chatId, {
     fallbackReason,
   });
 
-  return { ok: true, telegramMessageId, telegramChatId: resolvedChatId };
+  // `mirrorId` lets the recruiter's private copies answer to this same row.
+  return {
+    ok: true, telegramMessageId, telegramChatId: resolvedChatId, mirrorId: row?.id ?? null,
+  };
 }
 
 async function registerSmsMirror({
@@ -180,6 +184,14 @@ async function registerSmsMirror({
   // above is never put at risk.
   let afterHours = null;
   if (resolvedSource === 'inbound_rc') {
+    // A copy in the private chat of the recruiter whose number was texted,
+    // BEFORE any after-hours answer, so the two arrive there in order.
+    // Best-effort: it never throws, and the group already has the message.
+    await recruiterDm.sendToRecruiter({
+      recruiterId: sender.recruiterId,
+      mirrorId: row?.id ?? null,
+      copyFrom: { chatId, messageId },
+    });
     afterHours = await considerAfterHoursReply({
       driverPhone: phone,
       leadName,

@@ -290,7 +290,8 @@ numbers a conversation is on:
 
 A reply typed in Telegram then goes out from that number. A mirror with no
 sender — every row written before this feature, and every lead that fell back —
-uses the shared number exactly as before.
+uses the shared number exactly as before. Since December 2026 the recruiter can
+also get and answer these privately: `docs/architecture/leads-bot-private-chat.md`.
 
 For an inbound SMS to a recruiter's number to reach Telegram at all, the
 subscription must watch that extension: `leads-bot/rc_inbound_subscription.py → inbound_sms_filters()`
