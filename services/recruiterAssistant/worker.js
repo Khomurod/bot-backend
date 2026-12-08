@@ -45,6 +45,9 @@ const state = {
   blocked: null,
   lastHeartbeatAt: null,
   lastStatus: null,
+  probe: null,
+  probeToken: null,
+  refreshRequestedAt: null,
 };
 
 let spawnImpl = spawn;
@@ -87,12 +90,18 @@ function isRunning() {
   return Boolean(state.child && state.child.exitCode === null);
 }
 
-/** True only for the token of the child that is running now. */
+function isProbing() {
+  return Boolean(state.probe && state.probe.exitCode === null);
+}
+
+/** True only for the token of the child running now (the worker, or a one-shot probe). */
 function isWorkerToken(provided) {
-  if (!isRunning() || !state.token) return false;
   const a = Buffer.from(String(provided || ''));
-  const b = Buffer.from(state.token);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const live = [isRunning() ? state.token : null, isProbing() ? state.probeToken : null].filter(Boolean);
+  return live.some((token) => {
+    const b = Buffer.from(token);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  });
 }
 
 function block(reason) {
@@ -238,12 +247,68 @@ async function reconcileRecruiterAssistant(reason = 'change') {
       return;
     }
     const version = String(settings.credentials.updatedAt || '');
+    // One connection per login at a time: a probe finishing calls this again.
+    if (isProbing()) return;
     if (isRunning() && version === state.credentialsVersion) return;
     if (isRunning()) await stopChild('credentials changed');
     startChild(credentials, version);
   } catch (err) {
     console.error(`[${LABEL}] Reconcile failed:`, err.code || err.message);
   }
+}
+
+/**
+ * `--probe`: log in once, report who is logged in and the folders, stop. Run
+ * when the login is saved and on "Refresh" while the worker is not running;
+ * while it runs, the worker itself is asked (`refreshRequested`), so the login
+ * is never used by two processes at once.
+ * @returns {Promise<'started'|'asked'|'busy'|'no-credentials'>}
+ */
+async function probeTelegram() {
+  if (isRunning()) {
+    state.refreshRequestedAt = Date.now();
+    return 'asked';
+  }
+  if (isProbing()) return 'busy';
+  const credentials = await settingsStore.getWorkerCredentials();
+  if (!credentials) return 'no-credentials';
+  const token = crypto.randomBytes(32).toString('hex');
+  let child;
+  try {
+    child = spawnImpl(process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3'),
+      ['-u', path.join(WORKER_DIR, 'main.py'), '--probe'],
+      { cwd: WORKER_DIR, env: childEnv(credentials, token), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  } catch (error) {
+    console.error(`[${LABEL}] Probe failed to spawn:`, error.message);
+    return 'busy';
+  }
+  state.probe = child;
+  state.probeToken = token;
+  childProcess.writeChildOutput(`${LABEL} probe`, child.stdout, console.log);
+  childProcess.writeChildOutput(`${LABEL} probe`, child.stderr, console.error);
+  const timer = setTimeout(() => { childProcess.killWithEscalation(child, `${LABEL} probe`); }, 120_000);
+  timer.unref?.();
+  child.once('exit', () => {
+    clearTimeout(timer);
+    if (state.probe === child) {
+      state.probe = null;
+      state.probeToken = null;
+    }
+    // The worker may have been held back while the probe had the login.
+    void reconcileRecruiterAssistant('probe');
+  });
+  child.once('error', () => { clearTimeout(timer); });
+  return 'started';
+}
+
+/** The page asked for a fresh folder list and the running worker has not reported it yet. */
+function refreshRequested() {
+  return Boolean(state.refreshRequestedAt);
+}
+
+/** The worker (or a probe) reported the folders: any refresh request is answered. */
+function noteTelegramInfo() {
+  state.refreshRequestedAt = null;
 }
 
 /** The worker said it is alive (POST /heartbeat). Only plain fields are kept. */
@@ -266,6 +331,7 @@ function workerStatus() {
     lastStatus: state.lastStatus,
     blocked: isRunning() ? null : state.blocked,
     restarting: Boolean(state.restartTimer),
+    probing: isProbing(),
   };
 }
 
@@ -284,6 +350,7 @@ function _resetForTests() {
     child: null, token: null, credentialsVersion: null, startedAt: null, restartTimer: null,
     restartDelayMs: childProcess.CHILD_RESTART_BASE_MS, crashes: [], circuitOpen: false,
     stopping: false, shuttingDown: false, blocked: null, lastHeartbeatAt: null, lastStatus: null,
+    probe: null, probeToken: null, refreshRequestedAt: null,
   });
 }
 
@@ -291,6 +358,9 @@ module.exports = {
   reconcileRecruiterAssistant,
   stopRecruiterAssistant,
   isWorkerToken,
+  probeTelegram,
+  refreshRequested,
+  noteTelegramInfo,
   noteWorkerHeartbeat,
   workerStatus,
   childEnv,

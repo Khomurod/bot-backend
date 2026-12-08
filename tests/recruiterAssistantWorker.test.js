@@ -150,3 +150,36 @@ test('the heartbeat keeps only plain, short fields', () => {
   assert.deepEqual(Object.keys(s).sort(), ['lastEventAt', 'mode', 'watchedChats']);
   assert.equal(s.lastEventAt.length, 40);
 });
+
+test('a probe reads the folders while nothing runs; its token works only while it runs', async () => {
+  settings = { ...READY, mode: 'off' };
+  assert.equal(await worker.probeTelegram(), 'started');
+  const probe = spawned[0];
+  assert.ok(probe.args.includes('--probe'));
+  assert.equal(worker.isWorkerToken(probe.options.env.RA_TOKEN), true);
+  assert.equal(await worker.probeTelegram(), 'busy', 'one probe at a time');
+  probe.child.kill();
+  assert.equal(worker.isWorkerToken(probe.options.env.RA_TOKEN), false);
+});
+
+test('while the worker runs, Refresh asks it instead of logging in a second time', async () => {
+  await worker.reconcileRecruiterAssistant('boot');
+  assert.equal(await worker.probeTelegram(), 'asked');
+  assert.equal(spawned.length, 1);
+  assert.equal(worker.refreshRequested(), true);
+  worker.noteTelegramInfo();
+  assert.equal(worker.refreshRequested(), false);
+});
+
+test('the worker is not started while a probe has the login', async () => {
+  settings = { ...READY, mode: 'off' };
+  await worker.probeTelegram();
+  settings = { ...READY };
+  await worker.reconcileRecruiterAssistant('settings');
+  assert.equal(spawned.length, 1, 'only the probe');
+  spawned[0].child.kill(); // the probe ends and asks for a reconcile itself
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(spawned.length, 2);
+  assert.ok(!spawned[1].args.includes('--probe'));
+});

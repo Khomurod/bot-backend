@@ -70,6 +70,17 @@ export default function RecruiterAssistantTab() {
     setMessage({ type: "success", text: "The credentials were removed and the assistant is off." });
   });
 
+  const refreshFolders = () => run(async () => {
+    const out = await api.refreshRecruiterAssistantTelegram();
+    if (out.settings) setView(out);
+    const words = {
+      started: "Reading your Telegram folders. Press Refresh on the page in a minute to see them.",
+      asked: "The running assistant reads your folders within a minute.",
+      busy: "Already reading your folders. Try again in a minute.",
+    };
+    setMessage({ type: "success", text: words[out.outcome] || "Asked." });
+  });
+
   const testMessage = () => run(async () => {
     const out = await api.sendRecruiterAssistantTestMessage();
     if (out.ok) {
@@ -98,7 +109,7 @@ export default function RecruiterAssistantTab() {
       <StatusCard {...props} />
       <OwnerCard {...props} onTest={testMessage} />
       <CredentialsCard {...props} onSave={saveCredentials} onClear={clearCredentials} />
-      <SourcesCard {...props} />
+      <SourcesCard {...props} onRefreshFolders={refreshFolders} />
       <RulesCard {...props} />
       <HoursCard {...props} />
       <RecentCard view={view} onRefresh={load} busy={busy} />

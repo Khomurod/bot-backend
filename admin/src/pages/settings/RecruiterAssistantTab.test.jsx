@@ -17,6 +17,7 @@ vi.mock("../../api", () => ({
   saveRecruiterAssistantCredentials: vi.fn(),
   clearRecruiterAssistantCredentials: vi.fn(),
   sendRecruiterAssistantTestMessage: vi.fn(),
+  refreshRecruiterAssistantTelegram: vi.fn(),
 }));
 
 const DAY = { from: "06:00", to: "21:00" };
@@ -112,4 +113,39 @@ test("a closed day is saved as null and the hours as typed", async () => {
 test("Ask me first is offered and, like Shadow, needs nothing missing", async () => {
   render(<RecruiterAssistantTab />);
   expect(await screen.findByLabelText(/Ask me first: sends a draft only after your/i)).toBeDisabled();
+});
+
+test("folders are chosen by name from the owner's Telegram, and saved by id", async () => {
+  api.getRecruiterAssistant.mockResolvedValue({
+    ...VIEW,
+    settings: {
+      ...SETTINGS,
+      credentials: { ...SETTINGS.credentials, telegramSession: true },
+      telegramInfo: { me: { id: "777", name: "Owner" }, folders: [
+        { id: 5, title: "3rd parties", groups: 6, people: 95 }, { id: 9, title: "Driver offers", groups: 2, people: 0 },
+      ] },
+    },
+  });
+  render(<RecruiterAssistantTab />);
+  const scan = await screen.findByLabelText(/Folder of recruiter groups to scan/i);
+  expect(screen.getByText(/Logged in as Owner/)).toBeTruthy();
+  fireEvent.change(scan, { target: { value: "9" } });
+  fireEvent.change(screen.getByLabelText(/Folder of recruiters you talk with/i), { target: { value: "5" } });
+  const saves = screen.getAllByRole("button", { name: /^Save$/ });
+  fireEvent.click(saves[2]);
+  await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalled());
+  const patch = api.updateRecruiterAssistant.mock.calls[0][0];
+  expect(patch.scanFolderId).toBe(9);
+  expect(patch.watchFolderId).toBe(5);
+  expect(patch.scanChatIds).toEqual([]);
+});
+
+test("Refresh the list asks the server to read the folders again", async () => {
+  api.getRecruiterAssistant.mockResolvedValue({
+    ...VIEW, settings: { ...SETTINGS, credentials: { ...SETTINGS.credentials, telegramSession: true } },
+  });
+  api.refreshRecruiterAssistantTelegram.mockResolvedValue({ outcome: "started" });
+  render(<RecruiterAssistantTab />);
+  fireEvent.click(await screen.findByRole("button", { name: /Refresh the list/i }));
+  expect(await screen.findByText(/Reading your Telegram folders/)).toBeTruthy();
 });

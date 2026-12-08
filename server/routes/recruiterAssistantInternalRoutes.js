@@ -20,13 +20,14 @@ const cursorsStore = require('../../database/recruiterAssistant/cursors');
 const workerService = require('../../services/recruiterAssistant/worker');
 const { recordWorkerEvent, WorkerEventError } = require('../../services/recruiterAssistant/events');
 const approvals = require('../../services/recruiterAssistant/approvals');
+const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const CHAT_ID = /^-?[1-9]\d{0,18}$/;
 const MESSAGE_ID = /^[1-9]\d{0,18}$/;
 
 /** What the worker is told: everything it needs to decide, and no credential. */
-function workerView(s, spentTodayUsd) {
+function workerView(s, spentTodayUsd, refreshTelegram = false) {
   return {
     mode: s.mode,
     paused: s.paused,
@@ -37,6 +38,7 @@ function workerView(s, spentTodayUsd) {
     scanIntervalMinutes: s.scanIntervalMinutes,
     scanChatIds: s.scanChatIds,
     watchFolderId: s.watchFolderId,
+    scanFolderId: s.scanFolderId,
     watchChatIds: s.watchChatIds,
     rulesText: s.rulesText,
     maxCpm: s.maxCpm,
@@ -46,6 +48,7 @@ function workerView(s, spentTodayUsd) {
     maxFeeUsd: s.maxFeeUsd,
     hourlySendCap: s.hourlySendCap,
     spentTodayUsd,
+    refreshTelegram,
   };
 }
 
@@ -70,7 +73,7 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
     try {
       const s = await settingsStore.getSettings();
       const spent = await eventsStore.spentToday(s.timezone);
-      return res.json(workerView(s, spent));
+      return res.json(workerView(s, spent, worker.refreshRequested()));
     } catch (err) {
       return fail(res, err, 'settings');
     }
@@ -121,6 +124,19 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
     } catch (err) {
       if (err.statusCode === 400) return res.status(400).json({ error: 'invalid result' });
       return fail(res, err, 'result');
+    }
+  });
+
+  // Who is logged in and the folders (migration 0117), for the settings page.
+  router.post('/telegram-info', async (req, res) => {
+    const info = normaliseTelegramInfo(req.body);
+    if (!info) return res.status(400).json({ error: 'invalid telegram info' });
+    try {
+      await settingsStore.saveTelegramInfo(info);
+      worker.noteTelegramInfo();
+      return res.json({ ok: true });
+    } catch (err) {
+      return fail(res, err, 'telegram info');
     }
   });
 

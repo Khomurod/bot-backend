@@ -91,15 +91,37 @@ Four values, entered on Settings → Recruiter Assistant, **write-only**:
 
 ## Where it reads, and when
 
-All chat ids, the folder and the owner's rules are **settings, not code**: this
-repository is public, so no recruiter group, hiring rule or style sample is
-written in the source, the tests or this document.
+**The chats come from the owner's Telegram folders** (owner, 8 December 2026;
+migration 0117), not from ids typed into the admin:
 
-- **Instant:** private chats in one Telegram folder (`watch_folder_id`) and the
-  extra chats in `watch_chat_ids`. Messages are grouped per chat and handled
-  when the chat has been quiet for a few seconds (a person types in bursts).
-- **Every `scan_interval_minutes`:** the groups in `scan_chat_ids`, from the
-  cursor onwards.
+- `scan_folder_id`: a folder of recruiter groups (for example "Driver offers").
+  Every GROUP in it is scanned for driver offers on the timer; a person in it
+  is ignored there. A new group is added by putting it in the folder.
+- `watch_folder_id`: the folder of recruiters the owner talks with ("3rd
+  parties"). Every chat in it is read the moment a message arrives.
+- The folders are read again every ten minutes and on "Refresh", so a chat put
+  in a folder is read within minutes. A folder made of rules ("all groups")
+  lists no chats by name and reads as empty.
+- `scan_chat_ids` / `watch_chat_ids` stay for a chat that belongs in no folder
+  (the page keeps them under "More").
+- **Who is logged in and which folders exist** (`telegram_info`) is reported by
+  the worker, or by a one-shot `--probe` run when the login is saved or
+  "Refresh" is pressed while the worker is not running. The page then offers the
+  folders by NAME. The logged-in account becomes the owner when none is saved;
+  it still has to be reached by the test message. **One connection per login at
+  a time:** no probe while the worker runs (the worker is asked instead), and
+  the worker is not started while a probe has the login.
+
+No folder, chat id, hiring rule or style sample is written in the source, the
+tests or this document: this repository is public. They are settings.
+
+The other rules:
+
+- **Instant:** the chats of the watch folder and `watch_chat_ids`. Messages are
+  grouped per chat and handled when the chat has been quiet for a few seconds
+  (a person types in bursts).
+- **Every `scan_interval_minutes`:** the groups of the scan folder and
+  `scan_chat_ids`, from the cursor onwards.
 - **First sight of a chat sets its cursor to the newest message**, so turning
   the feature on never answers history. Every chat it reads is given its
   cursor when the worker starts and on each folder refresh (every ten

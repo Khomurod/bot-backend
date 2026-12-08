@@ -42,6 +42,7 @@ class Pipeline:
         self.settings = {}
         self.cursors = {}
         self.folder_ids = set()
+        self.scan_folder_ids = set()
         self.spent_today = 0.0
         self.was_open = False
         self.last_scan = {}
@@ -60,8 +61,28 @@ class Pipeline:
         self.spent_today = float(self.settings.get("spentTodayUsd") or 0)
 
     async def refresh_folder(self):
-        self.folder_ids = set(await self.reader.folder_peer_ids(self.settings.get("watchFolderId")))
+        """Re-read the owner's Telegram folders: a chat put in a folder is read within minutes."""
+        folders = await self.reader.folders()
+        self.folder_ids = set(folders.get(self.settings.get("watchFolderId"), {}).get("peers", set()))
+        # Groups only: a person in the scan folder is a conversation, not a board of offers.
+        scan = folders.get(self.settings.get("scanFolderId"), {}).get("peers", set())
+        self.scan_folder_ids = {i for i in scan if i < 0}
         await self.start_new_chats()
+        await self.report_telegram(folders)
+
+    async def report_telegram(self, folders):
+        """Tell the hub who is logged in and which folders exist, so the page can offer them by name."""
+        summary = []
+        for folder_id, f in sorted(folders.items()):
+            peers = f.get("peers", set())
+            summary.append({
+                "id": folder_id, "title": f.get("title", ""),
+                "groups": sum(1 for p in peers if p < 0), "people": sum(1 for p in peers if p > 0),
+            })
+        try:
+            await self.hub.telegram_info({"me": self.reader.me_info(), "folders": summary})
+        except Exception as err:  # noqa: BLE001 - the page's list can wait for the next refresh
+            self.log(f"[RA] could not report the folders: {type(err).__name__}")
 
     async def start_new_chats(self):
         """Give every chat it reads a cursor at its newest message, before anything arrives.
@@ -78,7 +99,8 @@ class Pipeline:
                 self.log(f"[RA] could not start chat {chat_id}: {type(err).__name__}")
 
     def scan_ids(self):
-        return [int(x) for x in self.settings.get("scanChatIds") or []]
+        extra = {int(x) for x in self.settings.get("scanChatIds") or []}
+        return sorted(extra | self.scan_folder_ids)
 
     def watched_ids(self):
         extra = {int(x) for x in self.settings.get("watchChatIds") or []}
@@ -271,6 +293,9 @@ class Pipeline:
     async def tick(self):
         """Once a minute: fresh settings, catch up when the window opens, scans on their interval."""
         await self.refresh_settings()
+        if self.settings.get("refreshTelegram"):
+            # The owner pressed "Refresh" on the page (or changed a folder): read the folders now.
+            await self._safely(self.refresh_folder(), "folders")
         now_open = self.open_now()
         if now_open and not self.was_open:
             self.was_open = True

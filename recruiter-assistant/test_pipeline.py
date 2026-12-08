@@ -11,6 +11,7 @@ CLOSED = datetime(2026, 12, 9, 4, 0, tzinfo=timezone.utc)     # 22:00 in Chicago
 DM = 501
 GROUP = -100777
 SCAN = -100888
+SCAN_FOLDER_GROUP = -100999
 DAILY = {d: {"from": "06:00", "to": "21:00"} for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
 
 
@@ -21,11 +22,14 @@ def msg(i, chat, text="", owner=False, **kw):
 
 class FakeReader:
     def __init__(self):
-        self.chats = {DM: [], GROUP: [], SCAN: []}
+        self.chats = {DM: [], GROUP: [], SCAN: [], SCAN_FOLDER_GROUP: [], 1234: []}
         self.private = {DM}
 
-    async def folder_peer_ids(self, folder_id):
-        return {DM, GROUP}
+    async def folders(self):
+        return {3: {"title": "3rd parties", "peers": {DM, GROUP}}, 4: {"title": "Driver offers", "peers": {SCAN_FOLDER_GROUP, 1234}}}
+
+    def me_info(self):
+        return {"id": 777, "name": "Owner", "username": None}
 
     async def chat_info(self, chat_id):
         return {"title": f"chat {chat_id}", "is_private": chat_id in self.private}
@@ -59,11 +63,15 @@ class FakeBrain:
 class FakeHub:
     def __init__(self, **settings):
         self.s = {"mode": "shadow", "paused": False, "schedule": DAILY, "timezone": "America/Chicago",
-                  "model": "claude-sonnet-5-5", "dailyBudgetUsd": 5, "watchFolderId": 3, "watchChatIds": [],
+                  "model": "claude-sonnet-5-5", "dailyBudgetUsd": 5, "watchFolderId": 3, "scanFolderId": 4, "watchChatIds": [],
                   "scanChatIds": [str(SCAN)], "rulesText": "rules", "maxCpm": 85, "minExperienceYears": 2,
                   "maxDriverAge": 60, "maxPercentPay": 30, "maxFeeUsd": 0, "spentTodayUsd": 0, "scanIntervalMinutes": 30, **settings}
         self.cursor_store = {}
         self.events = []
+        self.reports = []
+
+    async def telegram_info(self, info):
+        self.reports.append(info)
 
     async def settings(self):
         return dict(self.s)
@@ -203,6 +211,28 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         await self.p.tick()
         self.assertEqual(self.brain.calls[0][0], "chat")
         self.assertEqual(self.hub.events[0]["source"], "catch_up")
+
+
+class FolderTest(unittest.IsolatedAsyncioTestCase):
+    async def test_groups_in_the_scan_folder_are_scanned_and_people_there_are_not(self):
+        hub = FakeHub()
+        p = pl.Pipeline(FakeReader(), FakeBrain(), hub, clock=lambda: OPEN, log=lambda *_: None)
+        await p.load()
+        await p.refresh_folder()
+        self.assertEqual(p.scan_ids(), sorted([SCAN, SCAN_FOLDER_GROUP]))
+        self.assertNotIn(1234, p.scan_ids())
+        self.assertEqual(p.watched_ids(), {DM, GROUP})
+        report = hub.reports[0]
+        self.assertEqual(report["me"]["id"], 777)
+        self.assertEqual([(f["title"], f["groups"], f["people"]) for f in report["folders"]],
+                         [("3rd parties", 1, 1), ("Driver offers", 1, 1)])
+
+    async def test_a_refresh_request_rereads_the_folders(self):
+        hub = FakeHub(refreshTelegram=True)
+        p = pl.Pipeline(FakeReader(), FakeBrain(), hub, clock=lambda: CLOSED, log=lambda *_: None)
+        await p.load()
+        await p.tick()
+        self.assertEqual(len(hub.reports), 1)
 
 
 if __name__ == "__main__":

@@ -51,6 +51,7 @@ class TelegramReader:
             **DEVICE,
         )
         self.me_id = None
+        self.me_name = None
         self.me_username = None
 
     async def start(self):
@@ -59,6 +60,7 @@ class TelegramReader:
             raise LoginInvalid("the Telegram session is not logged in")
         me = await self.client.get_me()
         self.me_id = me.id
+        self.me_name = utils.get_display_name(me)
         self.me_username = (me.username or "").lower() or None
         # A StringSession carries no entity cache: one pass over the dialogs lets
         # every chat id below be resolved without asking Telegram per message.
@@ -86,18 +88,32 @@ class TelegramReader:
         # Service messages (joins, pins, title changes) are not conversation.
         return [m for m in messages if getattr(m, "action", None) is None]
 
+    async def folders(self):
+        """The owner's Telegram folders: {id: {"title": str, "peers": set of marked chat ids}}.
+
+        Only the chats a folder lists by name count; a folder made of rules
+        ("all groups", "all contacts") lists none, so it reads as empty.
+        """
+        result = await self.client(GetDialogFiltersRequest())
+        found = {}
+        for f in getattr(result, "filters", result) or []:
+            folder_id = getattr(f, "id", None)
+            if not folder_id:
+                continue
+            title = getattr(f, "title", "")
+            title = getattr(title, "text", title) or ""
+            peers = list(getattr(f, "include_peers", None) or []) + list(getattr(f, "pinned_peers", None) or [])
+            found[folder_id] = {"title": str(title), "peers": {utils.get_peer_id(p) for p in peers}}
+        return found
+
     async def folder_peer_ids(self, folder_id):
         """The chats listed in one Telegram folder, as marked ids."""
         if not folder_id:
             return set()
-        result = await self.client(GetDialogFiltersRequest())
-        filters = getattr(result, "filters", result) or []
-        for f in filters:
-            if getattr(f, "id", None) != folder_id:
-                continue
-            peers = list(getattr(f, "include_peers", None) or []) + list(getattr(f, "pinned_peers", None) or [])
-            return {utils.get_peer_id(p) for p in peers}
-        return set()
+        return set((await self.folders()).get(folder_id, {}).get("peers", set()))
+
+    def me_info(self):
+        return {"id": self.me_id, "name": self.me_name, "username": self.me_username}
 
     async def chat_info(self, chat_id):
         entity = await self.client.get_entity(chat_id)
