@@ -18,6 +18,9 @@ vi.mock("../../api", () => ({
   clearRecruiterAssistantCredentials: vi.fn(),
   sendRecruiterAssistantTestMessage: vi.fn(),
   refreshRecruiterAssistantTelegram: vi.fn(),
+  getRecruiterAssistantChat: vi.fn(),
+  sendRecruiterAssistantChat: vi.fn(),
+  decideRecruiterAssistantProposal: vi.fn(),
 }));
 
 const DAY = { from: "06:00", to: "21:00" };
@@ -45,6 +48,7 @@ beforeEach(() => {
   api.getRecruiterAssistant.mockResolvedValue(VIEW);
   api.updateRecruiterAssistant.mockImplementation(async (patch) => ({ ...VIEW, settings: { ...SETTINGS, ...patch } }));
   api.saveRecruiterAssistantCredentials.mockResolvedValue(VIEW);
+  api.getRecruiterAssistantChat.mockResolvedValue({ messages: [], running: true });
 });
 
 test("off by default; Shadow is disabled and the page says what is missing", async () => {
@@ -148,4 +152,21 @@ test("Refresh the list asks the server to read the folders again", async () => {
   render(<RecruiterAssistantTab />);
   fireEvent.click(await screen.findByRole("button", { name: /Refresh the list/i }));
   expect(await screen.findByText(/Reading your Telegram folders/)).toBeTruthy();
+});
+
+test("the owner writes to the assistant and a proposed change is applied only on ✅", async () => {
+  const proposal = { summary: "Raise the limit", settings: { dailyBudgetUsd: 25 }, rulesAppend: null, rulesReplace: null };
+  api.sendRecruiterAssistantChat.mockResolvedValue({ running: true, messages: [
+    { id: "1", role: "owner", text: "raise the limit to 25", status: "answered" },
+    { id: "2", role: "assistant", text: "I will raise it to $25. Press ✅.", proposal, proposalStatus: "proposed" },
+  ] });
+  api.decideRecruiterAssistantProposal.mockResolvedValue({ ok: true, text: "Applied.", messages: [], view: VIEW });
+  render(<RecruiterAssistantTab />);
+  const box = await screen.findByLabelText(/Message to the assistant/i);
+  fireEvent.change(box, { target: { value: "raise the limit to 25" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+  await waitFor(() => expect(api.sendRecruiterAssistantChat).toHaveBeenCalledWith("raise the limit to 25"));
+  expect(await screen.findByText(/dailyBudgetUsd: 25/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Apply/ }));
+  await waitFor(() => expect(api.decideRecruiterAssistantProposal).toHaveBeenCalledWith("2", true));
 });

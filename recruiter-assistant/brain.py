@@ -13,6 +13,7 @@ model is the owner's choice from the settings (Sonnet by default).
 """
 import anthropic
 
+from commands import COMMAND_SCHEMA
 from decisions import CHAT_SCHEMA, SCAN_SCHEMA
 
 MAX_TOKENS = 4000
@@ -74,3 +75,7 @@ class Brain:
 
     async def pick_posts(self, model, system, user_text):
         return await self._ask(model, system, user_text, SCAN_SCHEMA, "low")
+
+    async def command(self, model, system, user_text):
+        """The owner's own words (commands.py)."""
+        return await self._ask(model, system, user_text, COMMAND_SCHEMA, "medium")

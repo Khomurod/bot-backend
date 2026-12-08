@@ -20,6 +20,8 @@ const settingsStore = require('../../../database/recruiterAssistant/settings');
 const eventsStore = require('../../../database/recruiterAssistant/events');
 const rules = require('../../../lib/recruiterAssistant/settingsRules');
 const workerService = require('../../../services/recruiterAssistant/worker');
+const conversation = require('../../../services/recruiterAssistant/conversation');
+const messagesStore = require('../../../database/recruiterAssistant/messages');
 const { requireSuperAdmin } = require('../../middleware/auth');
 const { sendFailure } = require('../../middleware/failureResponse');
 const { explainRefusal } = require('./truckPhotoRoutes');
@@ -105,6 +107,37 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
       return res.json(await view());
     } catch (err) {
       return settingsError(res, err, 'Failed to remove the credentials');
+    }
+  });
+
+  // The conversation with the assistant (migration 0118).
+  router.get(`${BASE}/chat`, ...guard, async (req, res) => {
+    try {
+      return res.json({ messages: await messagesStore.recent(60), running: worker.workerStatus().running });
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to read the conversation', ...LOG });
+    }
+  });
+
+  router.post(`${BASE}/chat`, ...guard, async (req, res) => {
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'Write something first.' });
+    if (text.length > 4000) return res.status(400).json({ error: 'That is too long: at most 4000 characters.' });
+    try {
+      await conversation.fromOwner({ channel: 'page', text, telegram, worker });
+      return res.json({ messages: await messagesStore.recent(60), running: worker.workerStatus().running });
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to send the message', ...LOG });
+    }
+  });
+
+  router.post(`${BASE}/chat/:id/decide`, ...guard, async (req, res) => {
+    if (!/^\d{1,18}$/.test(req.params.id)) return res.status(400).json({ error: 'Unknown message.' });
+    try {
+      const out = await conversation.decide({ id: req.params.id, approve: req.body?.approve === true, adminId: req.admin?.id ?? null, worker });
+      return res.json({ ...out, messages: await messagesStore.recent(60), view: await view() });
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to apply the change', ...LOG });
     }
   });
 

@@ -23,7 +23,7 @@ class Hub:
         self.token = token
         self.timeout = timeout
 
-    def _call(self, method, path, body=None):
+    def _call(self, method, path, body=None, timeout=None):
         data = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(
             f"{self.base_url}{PREFIX}{path}",
@@ -32,7 +32,7 @@ class Hub:
             headers={"Content-Type": "application/json", "X-RA-Token": self.token},
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - loopback only
+            with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:  # noqa: S310 - loopback only
                 raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as err:
             raise HubError(f"{method} {path} answered {err.code}") from None
@@ -40,11 +40,11 @@ class Hub:
             raise HubError(f"{method} {path} failed: {type(err).__name__}") from None
         return json.loads(raw) if raw else {}
 
-    async def _request(self, method, path, body=None, attempts=1):
+    async def _request(self, method, path, body=None, attempts=1, timeout=None):
         last = None
         for attempt in range(attempts):
             try:
-                return await asyncio.to_thread(self._call, method, path, body)
+                return await asyncio.to_thread(self._call, method, path, body, timeout)
             except HubError as err:
                 last = err
                 if attempt + 1 < attempts:
@@ -72,6 +72,13 @@ class Hub:
     async def result(self, event_id, outcome, error=None):
         # Safe to retry: only a draft still being sent moves.
         return await self._request("POST", f"/events/{int(event_id)}/result", {"outcome": outcome, "error": error}, attempts=3)
+
+    async def inbox(self, wait=25):
+        """The owner's new words; the hub holds the request up to `wait` seconds until one arrives."""
+        return await self._request("GET", f"/inbox?wait={int(wait)}", timeout=int(wait) + 15)
+
+    async def answer(self, message_id, text, change):
+        return await self._request("POST", f"/chat/{int(message_id)}/answer", {"text": text, "change": change}, attempts=3)
 
     async def telegram_info(self, info):
         return await self._request("POST", "/telegram-info", info)

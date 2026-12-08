@@ -185,6 +185,32 @@ on the page, not a release.
 - The owner must have pressed Start on the Wenze bot; the page's "Send test
   message" proves it and is required before the mode can leave `off`.
 
+## Talking to the assistant (migration 0118)
+
+The owner, 8 December 2026: "a box where I can write my commands, like the one
+I have with Claude; I do not want to change code for every new idea."
+
+- **Where:** the "Talk to the assistant" box on the settings page, and plain
+  words to the Wenze bot in the private chat (only from `owner_telegram_id`,
+  once reached by the test message; a `/command`, anyone else and any group
+  fall through to the other handlers). `/recruiter` also has mode buttons.
+- **How:** the message is stored (`recruiter_assistant_messages`) and the worker
+  is woken: it waits on `GET /inbox` (a long poll of up to 25 seconds), so an
+  answer starts at once without asking the database every few seconds. The
+  worker gives the model the state of things (settings, folders, the last
+  decisions, the day's spend, the recent conversation; never a credential) and
+  answers in the owner's language. With the worker not running, the owner is
+  told so at once, in words. Each answer's cost counts toward the daily limit.
+- **Changes are proposals, applied only on the owner's ✅** (✅ Apply / ✖ Cancel
+  under the answer, in the bot or on the page). What a proposal may change is a
+  closed list (`lib/recruiterAssistant/proposals.js`): the settings the page
+  has (each value checked exactly as a save from the page), a standing order
+  ADDED to the rules under "Standing orders from the owner", or one exact piece
+  of the rules replaced. Never the credentials, never the owner, never mode
+  `auto`. A proposal is decided once (a conditional UPDATE) and expires after a
+  day. A change that no longer passes the checks when ✅ is pressed is not
+  applied, and the owner is told why.
+
 ## Records and retention
 
 - `recruiter_assistant_events`: one row per decision (or skip), with the
@@ -193,6 +219,8 @@ on the page, not a release.
   (`services/operations/dataRetention.js`).
 - `recruiter_assistant_cursors`: the newest message handled per chat. Only ever
   moves forward.
+- `recruiter_assistant_messages`: the owner's conversation with the assistant
+  and its proposals. Kept 90 days.
 
 ## Stage 3: "Ask me first" (migration 0116)
 

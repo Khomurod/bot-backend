@@ -54,6 +54,7 @@ async def report_fatal(hub, kind, reason):
 async def run(conf):
     # Imported here so a missing package is a clear start-up error, not an import-time crash.
     from brain import Brain
+    from commands import Commander
     from outbox import Outbox
     from sender import Sender
     from telegram_io import LoginInvalid, TelegramReader
@@ -73,6 +74,16 @@ async def run(conf):
     await pipeline.refresh_folder()
     debouncer = Debouncer(SETTLE_SECONDS, pipeline.on_chat_quiet, log=log)
     outbox = Outbox(reader, Sender(reader.client), hub, log=log)
+    commander = Commander(brain, hub, lambda: pipeline.settings, log=log)
+
+    async def listen_to_owner():
+        # A long poll: the hub answers at once when the owner writes, or after 25 seconds of quiet.
+        while True:
+            try:
+                await commander.run_once(wait=25)
+            except Exception as err:  # noqa: BLE001 - a failed round is retried after a short pause
+                log(f"[RA] owner chat failed: {type(err).__name__}: {err}")
+                await asyncio.sleep(5)
 
     async def send_approved():
         # Only in "ask": the hub hands out nothing otherwise, but there is no reason to ask it.
@@ -102,6 +113,7 @@ async def run(conf):
         asyncio.ensure_future(every(FOLDER_REFRESH_SECONDS, pipeline.refresh_folder, "folder refresh")),
         asyncio.ensure_future(every(HEARTBEAT_SECONDS, heartbeat, "heartbeat")),
         asyncio.ensure_future(every(OUTBOX_SECONDS, send_approved, "outbox")),
+        asyncio.ensure_future(listen_to_owner()),
     ]
     log(f"[RA] started in mode {pipeline.settings.get('mode')}: {len(pipeline.watched_ids())} chats watched, "
         f"{len(pipeline.scan_ids())} groups scanned")
