@@ -25,14 +25,18 @@ function shape(row) {
     proposalStatus: row.proposal_status || null,
     decidedAt: row.decided_at || null,
     botMessageId: row.bot_message_id ? Number(row.bot_message_id) : null,
+    // Migration 0123: what the owner was answering, and a question's buttons.
+    context: row.context || null,
+    choices: Array.isArray(row.choices) ? row.choices : null,
+    chosen: Number.isInteger(row.chosen) ? row.chosen : null,
   };
 }
 
-async function addOwnerMessage(channel, text) {
+async function addOwnerMessage(channel, text, context = null) {
   const { rows } = await query(
-    `INSERT INTO recruiter_assistant_messages (channel, role, text, status)
-     VALUES ($1, 'owner', $2, 'pending') RETURNING *`,
-    [channel, String(text).slice(0, 8000)],
+    `INSERT INTO recruiter_assistant_messages (channel, role, text, status, context)
+     VALUES ($1, 'owner', $2, 'pending', $3) RETURNING *`,
+    [channel, String(text).slice(0, 8000), context ? String(context).slice(0, 1500) : null],
   );
   return shape(rows[0]);
 }
@@ -58,7 +62,7 @@ async function claimPending(limit = 3) {
  * message is answered, so a retried request adds nothing.
  * @returns {Promise<object|null>} the answer row, null when it was already answered
  */
-async function answer(ownerMessageId, text, proposal = null) {
+async function answer(ownerMessageId, text, proposal = null, choices = null) {
   const { rows: owner } = await query(
     `UPDATE recruiter_assistant_messages SET status = 'answered'
       WHERE id = $1 AND role = 'owner' AND status = 'working'
@@ -67,10 +71,26 @@ async function answer(ownerMessageId, text, proposal = null) {
   );
   if (!owner[0]) return null;
   const { rows } = await query(
-    `INSERT INTO recruiter_assistant_messages (channel, role, text, reply_to, proposal, proposal_status)
-     VALUES ($1, 'assistant', $2, $3, $4::jsonb, $5) RETURNING *`,
+    `INSERT INTO recruiter_assistant_messages (channel, role, text, reply_to, proposal, proposal_status, choices)
+     VALUES ($1, 'assistant', $2, $3, $4::jsonb, $5, $6::jsonb) RETURNING *`,
     [owner[0].channel, String(text).slice(0, 8000), ownerMessageId,
-      proposal ? JSON.stringify(proposal) : null, proposal ? 'proposed' : null],
+      proposal ? JSON.stringify(proposal) : null, proposal ? 'proposed' : null,
+      choices ? JSON.stringify(choices) : null],
+  );
+  return shape(rows[0]);
+}
+
+/**
+ * The owner pressed one of a question's buttons (migration 0123). Only the
+ * first press counts. @returns {Promise<object|null>} the question row, null when already chosen
+ */
+async function choose(id, n) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_messages SET chosen = $2
+      WHERE id = $1 AND role = 'assistant' AND choices IS NOT NULL AND chosen IS NULL
+        AND $2 < jsonb_array_length(choices)
+      RETURNING *`,
+    [id, Number(n)],
   );
   return shape(rows[0]);
 }
@@ -157,6 +177,7 @@ module.exports = {
   addOwnerMessage,
   claimPending,
   answer,
+  choose,
   answerDirectly,
   stuck,
   setBotMessageId,

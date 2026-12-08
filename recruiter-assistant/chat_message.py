@@ -25,3 +25,5 @@ class ChatMessage:
     links: tuple = ()
     # A forward is somebody else's words, never learned from as the owner's (examples.py).
     forwarded: bool = False
+    # Photos and files sent together share an album id (0 = not in an album).
+    album: int = 0

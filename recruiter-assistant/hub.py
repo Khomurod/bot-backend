@@ -79,8 +79,9 @@ class Hub:
         """The owner's new words; the hub holds the request up to `wait` seconds until one arrives."""
         return await self._request("GET", f"/inbox?wait={int(wait)}", timeout=int(wait) + 15)
 
-    async def answer(self, message_id, text, change):
-        return await self._request("POST", f"/chat/{int(message_id)}/answer", {"text": text, "change": change}, attempts=3)
+    async def answer(self, message_id, text, change, choices=None):
+        body = {"text": text, "change": change, "choices": choices or None}
+        return await self._request("POST", f"/chat/{int(message_id)}/answer", body, attempts=3)
 
     async def examples(self):
         """Learning: the owner's past answers kept so far, and the messages never to learn from."""

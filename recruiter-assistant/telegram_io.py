@@ -96,6 +96,7 @@ class TelegramReader:
             sender_username=(getattr(sender, "username", None) or "") if sender else "",
             links=self._links(message),
             forwarded=getattr(message, "fwd_from", None) is not None,
+            album=int(getattr(message, "grouped_id", None) or 0),
         )
 
     @staticmethod
@@ -166,6 +167,49 @@ class TelegramReader:
         """The last `limit` messages, oldest first."""
         found = await self.client.get_messages(chat_id, limit=limit)
         return [self._convert(m) for m in reversed(self._real(found))]
+
+    # ---- for the owner's commands (tasks.py): reading only ------------------
+
+    async def chat_brief(self, chat_id):
+        entity = await self.client.get_entity(int(chat_id))
+        return {
+            "id": int(chat_id), "title": utils.get_display_name(entity),
+            "username": getattr(entity, "username", None) or "", "is_private": isinstance(entity, User),
+        }
+
+    async def before(self, chat_id, before_id=0, limit=30):
+        """Up to `limit` messages older than `before_id` (0 = the newest), oldest first."""
+        found = await self.client.get_messages(int(chat_id), limit=int(limit), max_id=int(before_id or 0))
+        return [self._convert(m) for m in reversed(self._real(found))]
+
+    async def search(self, chat_id, query, limit=30):
+        found = await self.client.get_messages(int(chat_id), search=str(query), limit=int(limit))
+        return [self._convert(m) for m in reversed(self._real(found))]
+
+    async def by_ids(self, chat_id, ids):
+        """The messages with these ids in this chat; None for one that is not there."""
+        found = await self.client.get_messages(int(chat_id), ids=[int(i) for i in ids])
+        return [self._convert(m) if m is not None and getattr(m, "action", None) is None else None for m in found]
+
+    async def person(self, user_id):
+        entity = await self.client.get_entity(int(user_id))
+        if not isinstance(entity, User):
+            raise ValueError("not a person")
+        return {"id": entity.id, "name": utils.get_display_name(entity), "username": entity.username or ""}
+
+    async def thumbnail(self, chat_id, message_id, max_bytes=150_000):
+        """A small picture of a photo or file, in memory only (never written to disk); None when it has none."""
+        found = await self.client.get_messages(int(chat_id), ids=int(message_id))
+        if found is None or not getattr(found, "media", None):
+            return None
+        for thumb in (1, 0):
+            try:
+                data = await self.client.download_media(found, file=bytes, thumb=thumb)
+            except Exception:  # noqa: BLE001 - no picture of that size: try the smaller one
+                data = None
+            if data and len(data) <= max_bytes:
+                return data
+        return None
 
     def on_incoming(self, handler):
         """Call `handler(chat_id)` for every incoming message in any chat."""

@@ -233,7 +233,10 @@ lesson kept word for word and followed from then on (`/forget N` removes one),
 and it is shown how the owner answered similar messages before, read from the
 owner's own chats (never from what it sent itself). To save tokens it can
 answer "cheapest first" (Haiku, then Sonnet, then Opus only when not sure), and
-a trial shows what that would have done before it is switched on. Off by default; working hours with catch-up when they open; a daily
+a trial shows what that would have done before it is switched on. The owner can
+also command it in the chat to post a driver to HIRING ("take the CDL from the
+chat with Ali and post it to hiring"): it shows a preview with the pictures and
+posts only after ✅. Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant
 (super admins). Its HIRING posts, in a later stage, are what Safety Approvals
 reads. Full rules: [`docs/architecture/recruiter-assistant.md`](../architecture/recruiter-assistant.md).

@@ -64,3 +64,8 @@ export function decideRecruiterAssistantProposal(id, approve) {
 export function removeRecruiterAssistantLesson(id) {
   return call(`${BASE}/lessons/${id}`, { method: 'DELETE', headers: getHeaders() });
 }
+
+/** The owner's option on a question the assistant asked back (HIRING command). */
+export function chooseRecruiterAssistantChoice(id, n) {
+  return call(`${BASE}/chat/${id}/choose`, { method: 'POST', headers: JSON_HEADERS(), body: JSON.stringify({ n }) });
+}

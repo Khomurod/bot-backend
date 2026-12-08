@@ -62,6 +62,17 @@ export default function ChatCard({ onApplied }) {
     } finally { setBusy(false); }
   };
 
+  const choose = async (id, n) => {
+    setBusy(true); setError(null);
+    try {
+      const out = await api.chooseRecruiterAssistantChoice(id, n);
+      setMessages(out.messages || []);
+      if (!out.ok && out.text) setError(out.text);
+    } catch (err) {
+      setError(err.message);
+    } finally { setBusy(false); }
+  };
+
   const decide = async (id, approve) => {
     setBusy(true); setError(null);
     try {
@@ -101,6 +112,14 @@ export default function ChatCard({ onApplied }) {
                       <button className="btn btn-ghost" disabled={busy} onClick={() => decide(m.id, false)}>✖ Cancel</button>
                     </div>
                   ) : <div style={{ marginTop: 4 }}>{STATUS[m.proposalStatus] || ""}</div>}
+                </div>
+              )}
+              {m.choices && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                  {m.choices.map((c, n) => (
+                    <button key={c.label} className={m.chosen === n ? "btn btn-primary" : "btn btn-ghost"}
+                      disabled={busy || m.chosen !== null} onClick={() => choose(m.id, n)}>{c.label}</button>
+                  ))}
                 </div>
               )}
               {m.role === "owner" && (m.status === "pending" || m.status === "working") && (

@@ -35,7 +35,7 @@ const PATCH_FIELDS = [
   'mode', 'paused', 'timezone', 'schedule', 'model', 'dailyBudgetUsd', 'scanIntervalMinutes',
   'scanChatIds', 'watchFolderId', 'scanFolderId', 'watchChatIds', 'rulesText', 'maxCpm', 'minExperienceYears',
   'maxDriverAge', 'maxPercentPay', 'maxFeeUsd', 'hourlySendCap', 'approvalMinutes', 'ownerTelegramId', 'notifyDrafts', 'contacts',
-  'autoMinConfidence', 'cascadeTrial',
+  'autoMinConfidence', 'cascadeTrial', 'hiringChatId', 'hiringTagText',
 ];
 
 function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, worker = workerService }) {
@@ -138,6 +138,20 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
       return res.json({ messages: await messagesStore.recent(60), running: worker.workerStatus().running, view: page });
     } catch (err) {
       return sendFailure(res, err, { message: 'Failed to send the message', ...LOG });
+    }
+  });
+
+  /** The owner's option on a question the assistant asked back (migration 0123). */
+  router.post(`${BASE}/chat/:id/choose`, ...guard, async (req, res) => {
+    const n = Number(req.body?.n);
+    if (!/^\d{1,18}$/.test(req.params.id) || !Number.isInteger(n) || n < 0 || n > 4) {
+      return res.status(400).json({ error: 'Unknown choice.' });
+    }
+    try {
+      const out = await conversation.choose({ id: req.params.id, n, telegram, worker });
+      return res.json({ ...out, messages: await messagesStore.recent(60), running: worker.workerStatus().running });
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to send the choice', ...LOG });
     }
   });
 

@@ -17,7 +17,20 @@ owner's hourly cap):
   is never retried by itself: the owner decides again.
 - The report lists every message it put in Telegram, even when a later step
   failed, so learning (learner.py) never takes them for the owner's own words.
+- The owner's HIRING command (tasks.py, hiring.py): the album (by reference),
+  then the owner's tag as a reply under it. When Telegram gives no answer, the
+  HIRING chat is read again before anything is said: a post that is there
+  counts as posted and is never sent twice; nothing is retried by itself.
 """
+import re
+
+from sender import SendError
+
+SPACES = re.compile(r"\s+")
+
+
+def _same(a, b):
+    return SPACES.sub(" ", str(a or "")).strip() == SPACES.sub(" ", str(b or "")).strip()
 
 
 class NotAllowed(Exception):
@@ -49,6 +62,8 @@ class Outbox:
 
     async def _send(self, item, sent):
         draft = item.get("draft") or {}
+        if draft.get("hiring"):
+            return await self._send_hiring(draft["hiring"], sent)
         messages = [m for m in draft.get("messages") or [] if str(m).strip()]
         actions = draft.get("actions") or []
         if item.get("action", "reply") != "reply":
@@ -83,6 +98,44 @@ class Outbox:
         except Exception as err:  # noqa: BLE001 - reported to the owner in words, never retried
             self.log(f"[RA] sending draft {item.get('id')} failed at {step}: {type(err).__name__}")
             return "failed", f"{step}: Telegram refused it ({type(err).__name__})"
+
+    async def _send_hiring(self, post, sent):
+        to, source = int(post["to"]), int(post["from_chat"])
+        if to not in self.allowed_ids():
+            return "failed", "that HIRING chat is not the one on the settings page any more"
+        first = None
+        for number, group in enumerate(post["groups"]):
+            caption = post["caption"] if number == 0 else None
+            try:
+                ids = await self.sender.album(to, source, group, caption)
+            except SendError as err:
+                return "failed", f"post {number + 1}: {err}"
+            except Exception as err:  # noqa: BLE001 - Telegram may have posted it before the answer was lost
+                found = await self._find(to, post["captionText"]) if number == 0 else None
+                if not found:
+                    self.log(f"[RA] HIRING post {number + 1} failed: {type(err).__name__}")
+                    return "failed", (f"post {number + 1}: Telegram did not confirm ({type(err).__name__}); "
+                                      "look in HIRING before asking again")
+                ids = [found]
+            self._note(sent, to, ids)
+            first = first or (ids[0] if ids else None)
+        if post.get("tag") and first:
+            try:
+                self._note(sent, to, await self.sender.reply(to, [post["tag"]], reply_to=first))
+            except Exception as err:  # noqa: BLE001 - the post is there; the owner adds the tag
+                if not await self._find(to, post["tag"]):
+                    return "failed", f"the post is in HIRING, but the tag was not added ({type(err).__name__}): add it yourself"
+        return "sent", None
+
+    async def _find(self, chat_id, text):
+        """The id of the owner's message with this text among the chat's newest ones, or None."""
+        try:
+            for m in reversed(await self.reader.history(chat_id, 20)):
+                if m.from_owner and _same(m.text, text):
+                    return m.id
+        except Exception as err:  # noqa: BLE001 - not knowing is reported as not posted
+            self.log(f"[RA] could not look in chat {chat_id}: {type(err).__name__}")
+        return None
 
     async def _recipient(self, target, chat_id):
         """Resolve "@username" or an id, and refuse a chat the owner did not allow."""

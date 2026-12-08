@@ -147,9 +147,9 @@ class FakeClient:
         self.post = post
         self.next_id = 100
 
-    async def send_message(self, peer, text):
+    async def send_message(self, peer, text, reply_to=None):
         self.next_id += 1
-        self.calls.append(("send", peer, text))
+        self.calls.append(("send", peer, text) if reply_to is None else ("send", peer, text, reply_to))
         return FakeMessage(self.next_id)
 
     async def forward_messages(self, peer, message_id, from_peer=None):

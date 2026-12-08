@@ -1,10 +1,11 @@
 """The ONLY file that writes to Telegram (stage 3, "Ask me first").
 
-It sends exactly what the owner approved, nothing else: plain text messages,
-one forward of a recruiter's post, and "mark as unread" afterwards so the
-owner still sees the chat as new in the Telegram app. It cannot edit, delete,
-pin or read-acknowledge anything; test_read_only.py allows these three calls
-in this file and nowhere else.
+It sends exactly what the owner approved, nothing else: plain text messages
+(also as a reply to one message), forwards, an album of photos or files that
+are already in Telegram (sent by reference: nothing is downloaded), and "mark
+as unread" afterwards so the owner still sees the chat as new in the Telegram
+app. It cannot edit, delete, pin or read-acknowledge anything;
+test_read_only.py allows these four calls in this file and nowhere else.
 
 Pacing: a person types; a few seconds pass between messages, so a burst of
 three does not arrive at once (and Telegram's flood limits stay far away).
@@ -36,13 +37,13 @@ class Sender:
         except Exception:  # noqa: BLE001 - the messages went out; an unread mark is a courtesy
             pass
 
-    async def reply(self, chat_id, messages):
-        """Send `messages` into the chat, in order. @returns the sent message ids."""
+    async def reply(self, chat_id, messages, reply_to=None):
+        """Send `messages` into the chat, in order (the first one as a reply when asked). @returns the sent ids."""
         sent = []
         for i, text in enumerate(messages):
             if i:
                 await self._breathe()
-            message = await self.client.send_message(chat_id, text)
+            message = await self.client.send_message(chat_id, text, reply_to=None if i else reply_to)
             sent.append(message.id)
         await self._mark_unread(chat_id)
         return sent
@@ -52,6 +53,21 @@ class Sender:
         forwarded = await self.client.forward_messages(to, [int(i) for i in message_ids], from_peer=from_chat)
         await self._mark_unread(to)
         items = forwarded if isinstance(forwarded, list) else [forwarded]
+        return [getattr(m, "id", None) for m in items if m is not None]
+
+    async def album(self, to, from_chat, message_ids, caption_html=None):
+        """Send photos or files that are already in Telegram as one album, by reference (no download).
+
+        The caption (Telegram HTML, built by hiring.py) goes on the first item.
+        @returns the sent message ids.
+        """
+        found = await self.client.get_messages(from_chat, ids=[int(i) for i in message_ids])
+        if any(m is None or not getattr(m, "media", None) for m in found):
+            raise SendError("a photo or file is gone from the chat")
+        captions = [caption_html or ""] + [""] * (len(found) - 1)
+        sent = await self.client.send_file(to, [m.media for m in found], caption=captions, parse_mode="html")
+        await self._mark_unread(to)
+        items = sent if isinstance(sent, list) else [sent]
         return [getattr(m, "id", None) for m in items if m is not None]
 
     async def opener(self, group_id, post_id, messages):
