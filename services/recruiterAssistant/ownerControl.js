@@ -2,7 +2,8 @@
 
 /**
  * Recruiter Assistant: the owner's `/recruiter` card and its Pause / Resume
- * buttons in the Wenze bot's private chat. docs/architecture/recruiter-assistant.md
+ * and mode buttons (Shadow, Ask me first, Auto, Off) in the Wenze bot's
+ * private chat. Pause and Off stop sending at once, Auto included. docs/architecture/recruiter-assistant.md
  * → Owner control in Telegram.
  *
  * Obeyed only from the saved owner's numeric Telegram id, in a private chat
@@ -16,8 +17,8 @@ const eventsStore = require('../../database/recruiterAssistant/events');
 const { statusText } = require('../../lib/recruiterAssistant/messages');
 const workerService = require('./worker');
 
-const CALLBACK_PATTERN = /^rast:(?:[prs]|m[sao])$/;
-const MODE_CODES = { ms: 'shadow', ma: 'ask', mo: 'off' };
+const CALLBACK_PATTERN = /^rast:(?:[prs]|m[saou])$/;
+const MODE_CODES = { ms: 'shadow', ma: 'ask', mu: 'auto', mo: 'off' };
 
 function keyboard(settings) {
   const toggle = settings.paused
@@ -26,6 +27,7 @@ function keyboard(settings) {
   const modes = [
     { text: '🕶 Shadow', callback_data: 'rast:ms' },
     { text: '🤖 Ask me first', callback_data: 'rast:ma' },
+    { text: '⚡ Auto', callback_data: 'rast:mu' },
     { text: '⛔ Off', callback_data: 'rast:mo' },
   ].filter((b) => MODE_CODES[b.callback_data.slice(5)] !== settings.mode);
   return { inline_keyboard: [[toggle, { text: '🔄 Refresh', callback_data: 'rast:s' }], modes] };

@@ -12,9 +12,19 @@ const OUTCOMES = {
   error: "Problem",
 };
 
+const STATUS = {
+  awaiting: "waiting for your ✅", approved: "approved", sending: "sending", sent: "sent",
+  failed: "not sent", rejected: "skipped", expired: "too late", stale: "chat moved on",
+};
+
 function what(e) {
-  if (e.outcome === "decided") return e.action ? (ACTIONS[e.action] || e.action) : "Answered you";
-  return OUTCOMES[e.outcome] || e.outcome;
+  if (e.outcome !== "decided") return OUTCOMES[e.outcome] || e.outcome;
+  const base = e.action ? (ACTIONS[e.action] || e.action) : "Answered you";
+  const status = STATUS[e.status];
+  if (!status) return base;
+  // Stage 4: say when it went without the owner's ✅, and how sure it was.
+  const sure = Number.isInteger(e.draft?.confidence) ? `, ${e.draft.confidence}% sure` : "";
+  return `${base} (${e.autoApproved ? `by itself${sure}, ` : ""}${status})`;
 }
 
 /** Card 7: the latest decisions (kept 90 days). */

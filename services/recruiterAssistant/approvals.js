@@ -29,7 +29,9 @@ const OUTCOMES = ['sent', 'failed', 'stale'];
 /** Take the buttons off a notice and say what happened. Never throws. */
 async function tellOutcome(telegram, event) {
   if (!telegram || !event?.ownerChatId || !event?.ownerMessageId) return;
-  const text = withStatus(noticeFor(event) || 'Recruiter Assistant', event.status, event.sendError);
+  const settings = await settingsStore.getSettings().catch(() => ({}));
+  const notice = noticeFor(event, { autoMinConfidence: settings.autoMinConfidence });
+  const text = withStatus(notice || 'Recruiter Assistant', event.status, event.sendError);
   try {
     await telegram.editMessageText(event.ownerChatId, event.ownerMessageId, undefined, text);
   } catch (err) {
@@ -69,7 +71,8 @@ async function claimForWorker({ telegram } = {}) {
   const settings = await settingsStore.getSettings();
   for (const event of await approvalsStore.expireOld(settings.approvalMinutes)) await tellOutcome(telegram, event);
   for (const event of await approvalsStore.failAbandoned()) await tellOutcome(telegram, event);
-  if (settings.mode !== 'ask' || settings.paused) return [];
+  // Pause and Off stop it at once: nothing approved is handed out (it expires).
+  if (!['ask', 'auto'].includes(settings.mode) || settings.paused) return [];
   const room = settings.hourlySendCap - await approvalsStore.sentLastHour();
   const claimed = await approvalsStore.claimApproved(Math.min(MAX_CLAIM, room));
   return claimed.map((e) => ({

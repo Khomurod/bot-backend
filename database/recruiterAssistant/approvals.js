@@ -7,6 +7,7 @@
  * EVERY MOVE IS A CONDITIONAL UPDATE on `status`, so a double press, a
  * redelivered callback or a retried worker request changes nothing twice:
  *   awaiting → approved | rejected | expired     (the owner's press, or time)
+ *   recorded → approved                          (stage 4: sure enough to send by itself)
  *   approved → sending                           (one worker claim per row)
  *   sending  → sent | failed | stale             (what happened)
  */
@@ -33,6 +34,7 @@ function shape(row) {
     decidedAt: row.decided_at,
     sentAt: row.sent_at,
     sendError: row.send_error,
+    autoApproved: Boolean(row.auto_approved),
   };
 }
 
@@ -49,6 +51,23 @@ async function markAwaiting(id, ownerChatId, ownerMessageId) {
       WHERE id = $1 AND status = 'recorded'
       RETURNING *`,
     [id, String(ownerChatId), ownerMessageId],
+  );
+  return shape(rows[0]);
+}
+
+/**
+ * Stage 4 (migration 0121): the model was sure enough, so the decision is
+ * approved without the owner's ✅. Only a just-recorded row moves, once. The
+ * owner's notice (when it arrived) is kept so it can say what happened.
+ */
+async function approveAutomatically(id, ownerChatId, ownerMessageId) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = 'approved', decided_at = NOW(), auto_approved = TRUE,
+            owner_chat_id = $2::bigint, owner_message_id = $3
+      WHERE id = $1 AND status = 'recorded'
+      RETURNING *`,
+    [id, ownerChatId ? String(ownerChatId) : null, ownerMessageId ?? null],
   );
   return shape(rows[0]);
 }
@@ -151,6 +170,7 @@ async function failAbandoned(minutes = 15) {
 module.exports = {
   getEvent,
   markAwaiting,
+  approveAutomatically,
   decide,
   expireOld,
   sentLastHour,

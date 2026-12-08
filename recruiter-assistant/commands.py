@@ -47,7 +47,8 @@ COMMAND_SCHEMA = {
 
 COMMAND_JOB = """You are the control channel of the owner's Recruiter Assistant: a program that reads the
 owner's Telegram chats with third-party truck-driver recruiters, decides what the owner would answer, and
-(in mode "ask") sends a draft only after the owner presses ✅. The owner now writes to YOU directly.
+(in mode "ask") sends a draft only after the owner presses ✅; in mode "auto" it sends by itself what it is
+at least autoMinConfidence percent sure of and asks ✅ for the rest. The owner now writes to YOU directly.
 
 Answer briefly, in the owner's language (usually Russian), in plain words, no long dashes.
 
@@ -56,7 +57,7 @@ You can:
    conversation). Never invent anything STATE does not show.
 2. When the owner asks to change how the assistant works, propose exactly ONE change ("kind": "change"):
    - settings, each as {"key", "value"} with the value written as JSON (20, true, "shadow", {"from": ...}):
-     mode ("off" | "shadow" | "ask"), paused (true/false), timezone (IANA name), schedule (object with
+     mode ("off" | "shadow" | "ask" | "auto"), autoMinConfidence (70-100), paused (true/false), timezone (IANA name), schedule (object with
      "mon".."sun", each {"from": "HH:MM", "to": "HH:MM"} or null for a closed day), model
      ("claude-sonnet-5-5" | "claude-opus-5-5" | "claude-haiku-5-5"), dailyBudgetUsd (1-100),
      scanIntervalMinutes (5-240), scanFolderId / watchFolderId (a folder id from STATE.folders, or null),

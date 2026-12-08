@@ -54,7 +54,9 @@ fits every one of THE OWNER'S HIRING RULES (the next block). When a post is uncl
 rule, do not pick it.
 
 For each post you pick, give the short opening messages the owner's rules say to send to
-the post's author (the forward of the post itself is done separately: do not include it).
+the post's author (the forward of the post itself is done separately: do not include it),
+and "confidence": how sure you are, 0 to 100, that the driver fits every rule and the messages
+are what the owner would send.
 
 Hard limits: never name a price or any amount of money in these opening messages; never offer
 more than {max_cpm} CPM or {max_percent}% of gross; the minimum experience is {min_years} years and

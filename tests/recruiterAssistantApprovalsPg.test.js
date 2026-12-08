@@ -85,3 +85,20 @@ test('an abandoned claim comes back as failed, never sendable again', { skip: sk
   assert.deepEqual(failed.map((r) => [r.id, r.status]), [[e.id, 'failed']]);
   assert.deepEqual(await approvals.claimApproved(3), []);
 });
+
+test('stage 4: a sure decision is approved without ✅ once, says so, and is claimed like any approval', { skip: skipWithoutPg() }, async (t) => {
+  const { h, events, approvals } = await setup(t);
+  await h.query(fs.readFileSync(path.join(__dirname, '..', 'database', 'migrations', '0121_recruiter_assistant_auto.sql'), 'utf8'));
+  const e = await draft(events);
+  const moved = await approvals.approveAutomatically(e.id, '777', null);
+  assert.equal(moved.status, 'approved');
+  assert.equal(moved.autoApproved, true);
+  assert.equal(moved.ownerMessageId, null);
+  assert.equal(await approvals.approveAutomatically(e.id, '777', 9), null, 'only a just-recorded row moves');
+  assert.deepEqual((await approvals.claimApproved(3)).map((x) => x.id), [e.id]);
+  const recent = await events.listRecent(5);
+  assert.equal(recent[0].autoApproved, true);
+  const { rows } = await h.query('SELECT auto_min_confidence FROM recruiter_assistant_settings WHERE id = 1');
+  assert.equal(rows[0].auto_min_confidence, 85);
+  await assert.rejects(h.query('UPDATE recruiter_assistant_settings SET auto_min_confidence = 50'), /check constraint/);
+});

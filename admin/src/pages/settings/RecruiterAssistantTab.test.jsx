@@ -195,3 +195,11 @@ test("what it learned: the lessons in the owner's words, Remove, and the count o
   expect(await screen.findByText(/Lesson #3 removed/)).toBeTruthy();
   expect(screen.getByText(/No lessons yet/)).toBeTruthy();
 });
+
+test("Auto is a mode, and how sure it must be is saved from the select", async () => {
+  api.getRecruiterAssistant.mockResolvedValue({ ...VIEW, missing: [], availableModes: ["off", "shadow", "ask", "auto"] });
+  render(<RecruiterAssistantTab />);
+  expect(await screen.findByLabelText(/Auto: sends by itself when sure/)).not.toBeDisabled();
+  fireEvent.change(screen.getByLabelText("How sure it must be to send by itself"), { target: { value: "90" } });
+  await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ autoMinConfidence: 90 }));
+});

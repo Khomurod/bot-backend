@@ -104,6 +104,7 @@ function shape(row) {
     maxFeeUsd: row?.max_fee_usd ?? 0,
     hourlySendCap: row?.hourly_send_cap ?? 20,
     approvalMinutes: row?.approval_minutes ?? 120,
+    autoMinConfidence: row?.auto_min_confidence ?? 85,
     telegramInfo: row?.telegram_info || null,
     contacts: Array.isArray(row?.contacts) ? row.contacts : [],
     telegramInfoAt: row?.telegram_info_at || null,
@@ -159,7 +160,7 @@ async function updateSettings(patch = {}, adminId = null) {
             max_cpm = $12, min_experience_years = $13, max_driver_age = $14,
             owner_telegram_id = $15::bigint, owner_verified_at = $16, notify_drafts = $17,
             max_percent_pay = $19, max_fee_usd = $20, hourly_send_cap = $21, approval_minutes = $22,
-            scan_folder_id = $23, contacts = $24::jsonb,
+            scan_folder_id = $23, contacts = $24::jsonb, auto_min_confidence = $25,
             updated_at = NOW(), updated_by = $18
       WHERE id = 1
       RETURNING *`,
@@ -170,7 +171,7 @@ async function updateSettings(patch = {}, adminId = null) {
       next.maxCpm, next.minExperienceYears, next.maxDriverAge,
       next.ownerTelegramId, next.ownerVerifiedAt, next.notifyDrafts, adminId,
       next.maxPercentPay, next.maxFeeUsd, next.hourlySendCap, next.approvalMinutes,
-      next.scanFolderId, JSON.stringify(next.contacts || []),
+      next.scanFolderId, JSON.stringify(next.contacts || []), next.autoMinConfidence,
     ],
   );
   invalidateCache();
