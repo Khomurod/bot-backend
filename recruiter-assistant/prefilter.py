@@ -57,6 +57,15 @@ EXP_NEAR = re.compile(
 )
 AGE = re.compile(r"\bage\s*[:\-]?\s*(\d{2})\b|\b(\d{2})\s*(?:y/?o|years?\s+old)\b", _FLAGS)
 
+# 8 December 2026: a one-word reply ("dm") under another recruiter's post was opened as if it
+# were the offer, and its commenter written to. A post this short is a comment, never an offer.
+WORD = re.compile(r"\w+")
+MIN_POST_WORDS = 5
+COMMENT = "a comment, not a driver post"
+# The youngest anyone holds a CDL: experience plus this is the least the driver's age can be
+# (8 December 2026: "43 years" of experience was offered under an age limit of 60).
+CDL_MIN_AGE = 18
+
 
 def _cpm_values(text):
     values = []
@@ -88,6 +97,11 @@ def _ages(text):
     for m in AGE.finditer(text):
         ages.append(int(m.group(1) or m.group(2)))
     return [a for a in ages if 18 <= a <= 99]
+
+
+def is_comment(text):
+    """Too short to offer a driver ("dm", "+", "pm me"): never sent to the model as a post."""
+    return len(WORD.findall(str(text or ""))) < MIN_POST_WORDS
 
 
 def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30):
@@ -124,4 +138,6 @@ def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30)
     ages = _ages(text)
     if ages and min(ages) > int(max_age):
         reasons.append(f"older than {int(max_age)}")
+    elif years and not ages and max(years) + CDL_MIN_AGE > int(max_age):
+        reasons.append(f"older than {int(max_age)} ({max(years):g} years of experience)")
     return reasons
