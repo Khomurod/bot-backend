@@ -32,7 +32,7 @@ function FolderSelect({ id, label, hint, value, folders, busy, onChange }) {
  * put in a folder in Telegram is read within minutes; nothing is typed here.
  * Chat ids stay possible under "More", for a chat that belongs in no folder.
  */
-export default function SourcesCard({ settings, busy, save, onRefreshFolders }) {
+export default function SourcesCard({ view = {}, settings, busy, save, onRefreshFolders }) {
   const info = settings.telegramInfo || {};
   const folders = Array.isArray(info.folders) ? info.folders : [];
   const [scanFolder, setScanFolder] = useState(settings.scanFolderId ?? null);
@@ -81,6 +81,10 @@ export default function SourcesCard({ settings, busy, save, onRefreshFolders }) 
       <FolderSelect id="ra-watch-folder" label="Folder of recruiters you talk with" value={watchFolder}
         folders={folders} busy={busy} onChange={setWatchFolder}
         hint="Every chat in this folder is read the moment a message arrives. In a group, only messages that answer you or mention you." />
+      <div style={{ fontSize: 13, marginBottom: 12 }}>
+        Chats it opened itself (writing to the author of a driver offer): {view.openedCount ?? 0} in the last 30 days.
+        They are read like this folder, without changing your Telegram folders.
+      </div>
       <div className="form-group">
         <label htmlFor="ra-interval">Scan every (minutes)</label>
         <input id="ra-interval" className="form-input" style={{ maxWidth: 120 }} inputMode="numeric" value={scanEvery}

@@ -236,7 +236,9 @@ answer "cheapest first" (Haiku, then Sonnet, then Opus only when not sure), and
 a trial shows what that would have done before it is switched on. The owner can
 also command it in the chat to post a driver to HIRING ("take the CDL from the
 chat with Ali and post it to hiring"): it shows a preview with the pictures and
-posts only after ✅. Off by default; working hours with catch-up when they open; a daily
+posts only after ✅. It reads the chats it opened itself, answers what waited
+for the owner in the last two hours when a chat is first read, and adds a
+driver's phone that a recruiter sends later to the driver's HIRING card. Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant
 (super admins). Its HIRING posts, in a later stage, are what Safety Approvals
 reads. Full rules: [`docs/architecture/recruiter-assistant.md`](../architecture/recruiter-assistant.md).

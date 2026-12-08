@@ -15,9 +15,12 @@ SCAN_FOLDER_GROUP = -100999
 DAILY = {d: {"from": "06:00", "to": "21:00"} for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
 
 
-def msg(i, chat, text="", owner=False, **kw):
+OLD = OPEN - timedelta(hours=3)   # longer ago than the 2-hour catch-up (catchup.py)
+
+
+def msg(i, chat, text="", owner=False, date=OPEN, **kw):
     return ChatMessage(id=i, chat_id=chat, text=text, from_owner=owner, sender_id=None if owner else 900 + i,
-                       sender_name="" if owner else "Rec", date=OPEN, **kw)
+                       sender_name="" if owner else "Rec", date=date, **kw)
 
 
 class FakeReader:
@@ -97,15 +100,23 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_first_sight_of_a_chat_never_answers_history(self):
         await self.make()
-        self.reader.chats[DM] = [msg(1, DM, "old offer"), msg(2, DM, "still there?")]
+        self.reader.chats[DM] = [msg(1, DM, "old offer", date=OLD), msg(2, DM, "still there?", date=OLD)]
         await self.p.handle_chat(DM, "chat")
         self.assertEqual(self.hub.cursor_store[str(DM)], 2)
         self.assertEqual(self.brain.calls, [])
         self.assertEqual(self.hub.events, [])
 
+    async def test_first_sight_answers_what_waited_for_the_owner_in_the_last_two_hours(self):
+        await self.make()
+        self.reader.chats[DM] = [msg(1, DM, "old", date=OLD), msg(2, DM, "ok", owner=True, date=OLD),
+                                 msg(3, DM, "older one", date=OLD), msg(4, DM, "Hi, where are you located?")]
+        await self.p.handle_chat(DM, "chat")
+        self.assertEqual(self.hub.events[0]["messageIds"], ["4"], "only the recent message after the owner's last")
+        self.assertEqual(self.hub.cursor_store[str(DM)], 4)
+
     async def test_a_chat_known_at_start_answers_its_very_first_new_message(self):
         reader = FakeReader()
-        reader.chats[DM] = [msg(1, DM, "old offer")]
+        reader.chats[DM] = [msg(1, DM, "old offer", date=OLD)]
         self.reader, self.hub, self.brain, self.now = reader, FakeHub(), FakeBrain(), OPEN
         self.p = pl.Pipeline(reader, self.brain, self.hub, clock=lambda: self.now, log=lambda *_: None)
         await self.p.load()
@@ -183,7 +194,7 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(DM, self.p.retry_chats)
 
     async def test_a_scan_drops_by_rules_and_asks_the_model_about_the_rest(self):
-        brain = FakeBrain(text=json.dumps({"matches": [{"message_id": 12, "reason": "fits", "messages": ["Hello"]}]}))
+        brain = FakeBrain(text=json.dumps({"matches": [{"message_id": 12, "reason": "fits", "messages": ["Hello"], "confidence": 90}]}))
         await self.make(brain=brain)
         self.hub.cursor_store[str(SCAN)] = 10
         await self.p.load()
@@ -199,6 +210,17 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         summary = [e for e in self.hub.events if e["action"] == "silent"][0]
         self.assertIn("lease or owner-operator: 1", summary["reason"])
         self.assertEqual(self.hub.cursor_store[str(SCAN)], 12)
+
+    async def test_a_pick_under_70_percent_is_counted_not_offered(self):
+        brain = FakeBrain(text=json.dumps({"matches": [{"message_id": 12, "reason": "maybe", "messages": ["Hello"], "confidence": 30}]}))
+        await self.make(brain=brain)
+        self.hub.cursor_store[str(SCAN)] = 10
+        await self.p.load()
+        self.reader.chats[SCAN] = [msg(10, SCAN), msg(12, SCAN, "Company driver, 80 cpm")]
+        await self.p.scan_group(SCAN)
+        self.assertEqual([e for e in self.hub.events if e["action"] == "reply"], [])
+        summary = [e for e in self.hub.events if e["action"] == "silent"][0]
+        self.assertIn("0 picked, 1 not offered (under 70% sure)", summary["reason"])
 
     async def test_when_the_window_opens_every_chat_is_caught_up(self):
         await self.make(now=CLOSED)

@@ -22,6 +22,7 @@ const { recordWorkerEvent, WorkerEventError } = require('../../services/recruite
 const approvals = require('../../services/recruiterAssistant/approvals');
 const conversation = require('../../services/recruiterAssistant/conversation');
 const learning = require('../../services/recruiterAssistant/learning');
+const openedChats = require('../../database/recruiterAssistant/openedChats');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -29,7 +30,7 @@ const CHAT_ID = /^-?[1-9]\d{0,18}$/;
 const MESSAGE_ID = /^[1-9]\d{0,18}$/;
 
 /** What the worker is told: everything it needs to decide, and no credential. */
-function workerView(s, spentTodayUsd, refreshTelegram = false, lessonsText = '') {
+function workerView(s, spentTodayUsd, refreshTelegram = false, lessonsText = '', openedChatIds = []) {
   return {
     mode: s.mode,
     paused: s.paused,
@@ -57,6 +58,8 @@ function workerView(s, spentTodayUsd, refreshTelegram = false, lessonsText = '')
     // Migration 0123: the owner's HIRING command.
     hiringChatId: s.hiringChatId,
     hiringTagText: s.hiringTagText,
+    // Migration 0124: the private chats it opened itself, read like the folder.
+    openedChatIds,
     spentTodayUsd,
     refreshTelegram,
   };
@@ -82,8 +85,10 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
   router.get('/settings', async (req, res) => {
     try {
       const s = await settingsStore.getSettings();
-      const [spent, lessonsText] = await Promise.all([eventsStore.spentToday(s.timezone), learning.lessonsForWorker()]);
-      return res.json(workerView(s, spent, worker.refreshRequested(), lessonsText));
+      const [spent, lessonsText, opened] = await Promise.all([
+        eventsStore.spentToday(s.timezone), learning.lessonsForWorker(), openedChats.activeChatIds().catch(() => []),
+      ]);
+      return res.json(workerView(s, spent, worker.refreshRequested(), lessonsText, opened));
     } catch (err) {
       return fail(res, err, 'settings');
     }

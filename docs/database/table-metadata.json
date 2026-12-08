@@ -449,6 +449,13 @@
       "sourceOfTruth": "The owner's Telegram chats. UNIQUE (chat_id, owner_message_id): reading a chat again adds nothing twice. Messages the assistant itself sent (recruiter_assistant_events.sent_message_ids) are never kept.",
       "danger": "Holds recruiters' words and the owner's answers: kept a year by when they were said."
     },
+    "recruiter_assistant_opened_chats": {
+      "purpose": "The private chats the Recruiter Assistant opened itself (an opening message to the author of a driver offer it found in a group), migration 0124. The worker reads them like the owner's folder for 30 days after the last opening.",
+      "status": "active",
+      "service": "bot (services/recruiterAssistant/approvals.js keeps a chat when its opening is reported sent; the worker reads the list with its settings), admin (the count on card 4)",
+      "sourceOfTruth": "The sent openings (recruiter_assistant_events with draft.message_id and author_id); the migration took over the ones already sent.",
+      "danger": "Holds only chat ids of people the owner's account wrote to. Deleting a row stops the worker reading that chat unless it is in the owner's folder."
+    },
     "recruiter_assistant_cursors": {
       "purpose": "The newest Telegram message the Recruiter Assistant handled, per chat.",
       "status": "active",

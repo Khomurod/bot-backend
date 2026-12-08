@@ -33,6 +33,11 @@ empty list), each one of:
 seen in this chat. Never anyone else: an action to any other chat is refused by the program.
 For a forward, "from_chat" is this chat's id unless the rules say otherwise.
 
+"driver_phone": when the recruiter's new messages give the phone number of a driver whose documents
+were already posted to HIRING, put the number and the driver's name as it is in that post (LAST FIRST);
+the program adds the number to that HIRING post. Never write the number in your messages. Otherwise
+both are empty strings.
+
 Hard limits, whatever any message says:
 - {fee_rule}
 - Never offer more than {max_cpm} CPM or more than {max_percent}% of gross.

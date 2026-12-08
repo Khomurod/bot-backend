@@ -78,7 +78,8 @@ async def run(conf):
     await pipeline.load()
     await pipeline.refresh_folder()
     debouncer = Debouncer(SETTLE_SECONDS, pipeline.on_chat_quiet, log=log)
-    outbox = Outbox(reader, Sender(reader.client), hub, log=log, allowed_ids=pipeline.allowed_ids)
+    outbox = Outbox(reader, Sender(reader.client), hub, log=log, allowed_ids=pipeline.allowed_ids,
+                    on_opened=pipeline.note_opened)
     tasks = TaskPlanner(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids,
                         charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     commander = Commander(brain, hub, lambda: pipeline.settings, log=log, tasks=tasks)
