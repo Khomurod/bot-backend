@@ -24,6 +24,7 @@ TICK_SECONDS = 60
 FOLDER_REFRESH_SECONDS = 600
 HEARTBEAT_SECONDS = 300
 OUTBOX_SECONDS = 10
+LEARN_SECONDS = 24 * 3600
 
 
 def log(message):
@@ -55,6 +56,7 @@ async def run(conf):
     # Imported here so a missing package is a clear start-up error, not an import-time crash.
     from brain import Brain
     from commands import Commander
+    from learner import Learner
     from outbox import Outbox
     from sender import Sender
     from telegram_io import LoginInvalid, TelegramReader
@@ -69,7 +71,8 @@ async def run(conf):
         return EXIT_CONFIG
 
     brain = Brain(conf.anthropic_key)
-    pipeline = Pipeline(reader, brain, hub, log=log)
+    learner = Learner(reader, hub, clock=schedule.utcnow, log=log)
+    pipeline = Pipeline(reader, brain, hub, log=log, learner=learner)
     await pipeline.load()
     await pipeline.refresh_folder()
     debouncer = Debouncer(SETTLE_SECONDS, pipeline.on_chat_quiet, log=log)
@@ -104,6 +107,11 @@ async def run(conf):
             stopped["code"] = EXIT_CONFIG
             await reader.stop()
 
+    async def learn():
+        # The owner's own answers to recruiters, read from the watched chats: 90 days the first time,
+        # then once a day. Before the first pass ends, the stored ones are searched already.
+        await learner.mine(pipeline.watched_ids())
+
     async def heartbeat():
         await hub.heartbeat({**pipeline.status(), "pendingChats": debouncer.pending(),
                              "connected": reader.client.is_connected()})
@@ -113,6 +121,7 @@ async def run(conf):
         asyncio.ensure_future(every(FOLDER_REFRESH_SECONDS, pipeline.refresh_folder, "folder refresh")),
         asyncio.ensure_future(every(HEARTBEAT_SECONDS, heartbeat, "heartbeat")),
         asyncio.ensure_future(every(OUTBOX_SECONDS, send_approved, "outbox")),
+        asyncio.ensure_future(every(LEARN_SECONDS, learn, "learning")),
         asyncio.ensure_future(listen_to_owner()),
     ]
     log(f"[RA] started in mode {pipeline.settings.get('mode')}: {len(pipeline.watched_ids())} chats watched, "

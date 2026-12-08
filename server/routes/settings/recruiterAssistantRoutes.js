@@ -22,6 +22,7 @@ const rules = require('../../../lib/recruiterAssistant/settingsRules');
 const workerService = require('../../../services/recruiterAssistant/worker');
 const conversation = require('../../../services/recruiterAssistant/conversation');
 const messagesStore = require('../../../database/recruiterAssistant/messages');
+const learning = require('../../../services/recruiterAssistant/learning');
 const { requireSuperAdmin } = require('../../middleware/auth');
 const { sendFailure } = require('../../middleware/failureResponse');
 const { explainRefusal } = require('./truckPhotoRoutes');
@@ -42,9 +43,10 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
 
   async function view() {
     const settings = await settingsStore.getSettings({ fresh: true });
-    const [spentTodayUsd, recent] = settings.tableMissing
-      ? [0, []]
-      : await Promise.all([eventsStore.spentToday(settings.timezone), eventsStore.listRecent(50)]);
+    const empty = { lessons: [], examples: { count: 0, lastAdded: null, newest: null } };
+    const [spentTodayUsd, recent, learned] = settings.tableMissing
+      ? [0, [], empty]
+      : await Promise.all([eventsStore.spentToday(settings.timezone), eventsStore.listRecent(50), learning.overview()]);
     return {
       settings,
       missing: rules.missingToRun(settings),
@@ -53,6 +55,7 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
       worker: worker.workerStatus(),
       spentTodayUsd,
       recent,
+      learning: learned,
     };
   }
 
@@ -125,7 +128,9 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
     if (text.length > 4000) return res.status(400).json({ error: 'That is too long: at most 4000 characters.' });
     try {
       await conversation.fromOwner({ channel: 'page', text, telegram, worker });
-      return res.json({ messages: await messagesStore.recent(60), running: worker.workerStatus().running });
+      // The whole view too: a /learn or /forget changes the lessons on the page.
+      const page = await view().catch(() => null);
+      return res.json({ messages: await messagesStore.recent(60), running: worker.workerStatus().running, view: page });
     } catch (err) {
       return sendFailure(res, err, { message: 'Failed to send the message', ...LOG });
     }
@@ -138,6 +143,17 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
       return res.json({ ...out, messages: await messagesStore.recent(60), view: await view() });
     } catch (err) {
       return sendFailure(res, err, { message: 'Failed to apply the change', ...LOG });
+    }
+  });
+
+  /** Stop using one lesson (the page's ✖ next to it; the same as /forget N). */
+  router.delete(`${BASE}/lessons/:id`, ...guard, async (req, res) => {
+    if (!/^\d{1,18}$/.test(req.params.id)) return res.status(400).json({ error: 'Unknown lesson.' });
+    try {
+      await learning.teach({ kind: 'forget', id: req.params.id }, { channel: 'page' });
+      return res.json(await view());
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to remove the lesson', ...LOG });
     }
   });
 

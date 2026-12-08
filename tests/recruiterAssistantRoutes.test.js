@@ -70,6 +70,8 @@ const asWorker = { 'X-RA-Token': TOKEN };
 test.beforeEach(() => {
   fake.db.row = defaultRow();
   fake.db.events.length = 0;
+  fake.db.lessons = [];
+  fake.db.examples = [];
   told.length = 0;
   reconciled.length = 0;
   settingsStore.invalidateCache();
@@ -195,5 +197,32 @@ test('Refresh reads the folders again', async () => {
     const res = await call('POST', '/s/recruiter-assistant/refresh-telegram');
     assert.equal(res.status, 200);
     assert.equal(res.body.outcome, 'started');
+  });
+});
+
+test('learning: the worker reads the lessons with its settings, keeps past answers once, and the page removes a lesson', async () => {
+  const learningStore = require('../database/recruiterAssistant/learning');
+  await learningStore.addLesson('bot', 'never call a recruiter bro', 'Draft: hi bro');
+  const pair = { chatId: '501', ownerMessageId: '7', saidAt: '2026-12-01T10:00:00Z', recruiterText: 'solo driver?', ownerReply: 'send CDL' };
+  await withServer(async (call) => {
+    const s = await call('GET', '/internal/settings', null, asWorker);
+    assert.match(s.body.lessonsText, /#1 \(\d{4}-\d\d-\d\d\): never call a recruiter bro/);
+    assert.match(s.body.lessonsText, /Draft: hi bro/);
+    assert.deepEqual((await call('POST', '/internal/examples', { pairs: [pair, pair] }, asWorker)).body, { added: 1 });
+    assert.deepEqual((await call('POST', '/internal/examples', { pairs: [pair] }, asWorker)).body, { added: 0 });
+    assert.equal((await call('POST', '/internal/examples', { pairs: 'all' }, asWorker)).status, 400);
+    assert.equal((await call('GET', '/internal/examples')).status, 404, 'only the running worker');
+    const got = await call('GET', '/internal/examples', null, asWorker);
+    assert.equal(got.body.count, 1);
+    assert.equal(got.body.examples[0].ownerReply, 'send CDL');
+    assert.deepEqual(got.body.exclude, []);
+    const page = await call('GET', '/s/recruiter-assistant');
+    assert.equal(page.body.learning.lessons.length, 1);
+    assert.equal(page.body.learning.examples.count, 1);
+    const removed = await call('DELETE', '/s/recruiter-assistant/lessons/1');
+    assert.equal(removed.status, 200);
+    assert.deepEqual(removed.body.learning.lessons, []);
+    assert.equal((await call('GET', '/internal/settings', null, asWorker)).body.lessonsText, '');
+    assert.equal((await call('DELETE', '/s/recruiter-assistant/lessons/abc')).status, 400);
   });
 });

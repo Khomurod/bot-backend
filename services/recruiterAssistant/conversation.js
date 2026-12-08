@@ -14,6 +14,9 @@
  * - With the worker not running, the owner is told so at once, in words.
  * - Answers to a bot message go back to the bot chat; page messages are read by
  *   the page.
+ * - "/learn ...", "... /learn" and "/forget N" are the owner teaching, not
+ *   words for the model: they are carried out here at once (learning.js), with
+ *   the worker running or not.
  */
 
 const { EventEmitter } = require('events');
@@ -21,8 +24,10 @@ const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const messagesStore = require('../../database/recruiterAssistant/messages');
 const { normaliseProposal, rulesAfter, describeProposal } = require('../../lib/recruiterAssistant/proposals');
+const { parseTeaching } = require('../../lib/recruiterAssistant/learn');
 const { safeSend } = require('../telegramHtml');
 const workerService = require('./worker');
+const learning = require('./learning');
 
 const PROPOSAL_PATTERN = /^rasp:(\d{1,18}):([yn])$/;
 const MAX_WAIT_SECONDS = 25;
@@ -60,11 +65,31 @@ async function deliver(telegram, settings, row) {
   }
 }
 
-/** The owner wrote. @returns the stored message (and an immediate answer when nobody can answer). */
-async function fromOwner({ channel, text, telegram = null, worker = workerService }) {
+/**
+ * The owner wrote. `context` is the text of the assistant's message the owner
+ * answered in the bot (a draft), kept with a lesson so it is clear what it was about.
+ * @returns the stored message (and the answer, when it is given here at once).
+ */
+async function fromOwner({ channel, text, context = null, telegram = null, worker = workerService }) {
   const clean = String(text || '').trim();
   if (!clean) return null;
   const message = await messagesStore.addOwnerMessage(channel, clean);
+  const teaching = parseTeaching(clean);
+  if (teaching) {
+    // Answered here either way: a lesson that could not be saved must not reach the model as words.
+    let words;
+    let status = 'answered';
+    try {
+      words = await learning.teach(teaching, { channel, context });
+    } catch (err) {
+      console.error('[RA] lesson not saved:', err?.code || err?.message || String(err));
+      words = 'I could not save that just now, so nothing was learned or removed. Please send it again.';
+      status = 'failed';
+    }
+    const reply = await messagesStore.answerDirectly(message.id, words, status);
+    await deliver(telegram, await settingsStore.getSettings(), reply);
+    return { message, reply };
+  }
   if (!worker.workerStatus().running) {
     const reply = await messagesStore.answerDirectly(message.id, NOT_RUNNING);
     await deliver(telegram, await settingsStore.getSettings(), reply);
@@ -86,10 +111,11 @@ function waitForMessage(seconds) {
 /** What the model is given besides the owner's words: the state of things, never a credential. */
 async function contextForWorker() {
   const s = await settingsStore.getSettings();
-  const [spentTodayUsd, recent, history] = await Promise.all([
+  const [spentTodayUsd, recent, history, learned] = await Promise.all([
     eventsStore.spentToday(s.timezone),
     eventsStore.listRecent(25),
     messagesStore.recent(12),
+    learning.overview(),
   ]);
   return {
     settings: {
@@ -109,6 +135,8 @@ async function contextForWorker() {
       messages: e.draft?.messages || [], reason: e.reason, costUsd: e.costUsd,
     })),
     conversation: history.map((m) => ({ role: m.role, text: m.text })),
+    lessons: learned.lessons.map((l) => ({ id: l.id, text: l.text, at: l.createdAt })),
+    pastAnswersLearned: learned.examples.count,
   };
 }
 

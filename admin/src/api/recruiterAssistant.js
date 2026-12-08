@@ -59,3 +59,8 @@ export function sendRecruiterAssistantChat(text) {
 export function decideRecruiterAssistantProposal(id, approve) {
   return call(`${BASE}/chat/${id}/decide`, { method: 'POST', headers: JSON_HEADERS(), body: JSON.stringify({ approve }) });
 }
+
+/** Stop using one of the lessons taught with /learn (the same as /forget N). */
+export function removeRecruiterAssistantLesson(id) {
+  return call(`${BASE}/lessons/${id}`, { method: 'DELETE', headers: getHeaders() });
+}

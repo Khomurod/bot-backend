@@ -16,7 +16,9 @@ const STATUS = { applied: "✅ Applied", rejected: "✖ Not applied", expired: "
 /**
  * Talk to the assistant in plain words (migration 0118), like a chat. A change
  * it proposes shows ✅ Apply / ✖ Cancel and is applied only on ✅. The same
- * conversation is open in the Wenze bot's private chat.
+ * conversation is open in the Wenze bot's private chat. A message with /learn
+ * at its start or end is a lesson (migration 0120): the answer carries the
+ * page's view, so the lessons card shows it at once.
  */
 export default function ChatCard({ onApplied }) {
   const [messages, setMessages] = useState([]);
@@ -54,6 +56,7 @@ export default function ChatCard({ onApplied }) {
       setMessages(out.messages || []);
       setRunning(Boolean(out.running));
       setText("");
+      if (out.view && onApplied) onApplied(out.view);
     } catch (err) {
       setError(err.message);
     } finally { setBusy(false); }
@@ -76,8 +79,9 @@ export default function ChatCard({ onApplied }) {
       <h3 style={{ marginTop: 0 }}>Talk to the assistant</h3>
       <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 0 }}>
         Ask what is new, or tell it what to change in your own words: &quot;pause until 6 am&quot;, &quot;raise the
-        limit to $25&quot;, &quot;do not call Lisa bro&quot;. A change is applied only when you press ✅. You can
-        write the same way to the Wenze bot.{running ? "" : " The assistant is not running now, so it cannot answer."}
+        limit to $25&quot;, &quot;do not call Lisa bro&quot;. A change is applied only when you press ✅. To teach it,
+        put <code>/learn</code> at the start or the end of your message. You can write the same way to the Wenze
+        bot.{running ? "" : " The assistant is not running now, so it cannot answer (/learn still works)."}
       </p>
       <div style={{ maxHeight: 360, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8, padding: 8 }}>
         {messages.length === 0 && <div className="muted">No messages yet.</div>}

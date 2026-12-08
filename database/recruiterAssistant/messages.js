@@ -75,13 +75,17 @@ async function answer(ownerMessageId, text, proposal = null) {
   return shape(rows[0]);
 }
 
-/** An answer the assistant itself gives without the worker (it is off, or a message was stuck). */
-async function answerDirectly(ownerMessageId, text) {
+/**
+ * An answer given without the worker: it is off or a message was stuck (the
+ * owner's message `failed`), or the hub carried it out itself, like /learn
+ * (`answered`).
+ */
+async function answerDirectly(ownerMessageId, text, ownerStatus = 'failed') {
   const { rows: owner } = await query(
-    `UPDATE recruiter_assistant_messages SET status = 'failed'
+    `UPDATE recruiter_assistant_messages SET status = $2
       WHERE id = $1 AND role = 'owner' AND status IN ('pending', 'working')
       RETURNING *`,
-    [ownerMessageId],
+    [ownerMessageId, ownerStatus === 'answered' ? 'answered' : 'failed'],
   );
   if (!owner[0]) return null;
   const { rows } = await query(
