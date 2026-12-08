@@ -25,5 +25,8 @@ class ChatMessage:
     links: tuple = ()
     # A forward is somebody else's words, never learned from as the owner's (examples.py).
     forwarded: bool = False
+    # Whose message a forward copies, when Telegram says (8 December 2026: the opening's forwarded
+    # post was read as the owner's own offer).
+    forwarded_from: str = ""
     # Photos and files sent together share an album id (0 = not in an album).
     album: int = 0
