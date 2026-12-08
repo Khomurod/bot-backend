@@ -61,6 +61,21 @@ class Pipeline:
 
     async def refresh_folder(self):
         self.folder_ids = set(await self.reader.folder_peer_ids(self.settings.get("watchFolderId")))
+        await self.start_new_chats()
+
+    async def start_new_chats(self):
+        """Give every chat it reads a cursor at its newest message, before anything arrives.
+
+        Otherwise the first message of a chat just added to the folder would be
+        taken for history and never answered.
+        """
+        for chat_id in sorted(self.watched_ids() | set(self.scan_ids())):
+            if str(chat_id) in self.cursors:
+                continue
+            try:
+                await self._advance(chat_id, await self.reader.newest_id(chat_id))
+            except Exception as err:  # noqa: BLE001 - one unreadable chat must not stop the rest
+                self.log(f"[RA] could not start chat {chat_id}: {type(err).__name__}")
 
     def scan_ids(self):
         return [int(x) for x in self.settings.get("scanChatIds") or []]

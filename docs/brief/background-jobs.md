@@ -357,8 +357,12 @@ whose `start` moved and whose `stop` did not keeps running in a process that was
 supposed to have gone away, and nothing fails.
 
 What stayed in `index.js` is the process itself — the bot, the HTTP server, the
-database, the leads child process and the memory watchdog — because the ordering
-around those is boot sequencing rather than a roster.
+database, the leads child process, the Recruiter Assistant's supervisor and the
+memory watchdog — because the ordering around those is boot sequencing rather
+than a roster. The Recruiter Assistant (`recruiter-assistant/`, December 2026)
+has no timer in the hub at all: its Python child keeps its own minute tick and
+reports to the run ledger (`recruiter_assistant`) every five minutes; while it
+is off the supervisor records `blocked` (`docs/architecture/recruiter-assistant.md`).
 
 ## Self-healing watch (every 30 minutes, first pass 10 minutes after boot)
 

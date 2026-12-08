@@ -99,7 +99,10 @@ written in the source, the tests or this document.
 - **Every `scan_interval_minutes`:** the groups in `scan_chat_ids`, from the
   cursor onwards.
 - **First sight of a chat sets its cursor to the newest message**, so turning
-  the feature on never answers history.
+  the feature on never answers history. Every chat it reads is given its
+  cursor when the worker starts and on each folder refresh (every ten
+  minutes), so the first message in a chat just added to the folder is new,
+  not history.
 - **Schedule** (owner: every day 06:00-21:00 Central by default). Outside the
   window nothing is decided and no cursor moves. When the window opens, the
   worker reads every watched chat from its cursor and handles what came in

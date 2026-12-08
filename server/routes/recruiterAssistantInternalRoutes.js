@@ -1,0 +1,112 @@
+'use strict';
+
+/**
+ * /api/internal/recruiter-assistant/* — the Recruiter Assistant worker's only
+ * way to read its settings and keep anything (it has no database access).
+ * docs/architecture/recruiter-assistant.md → The shape.
+ *
+ * TWO GATES, both required: the request must come from this machine's
+ * loopback address (the TCP peer, not a forwarded header), and carry the token
+ * the hub generated when it spawned the worker that is running now. A request
+ * from the internet through the proxy fails the first; a stale or guessed
+ * token fails the second. Both answer 404, so the routes do not advertise
+ * themselves.
+ */
+
+const express = require('express');
+const settingsStore = require('../../database/recruiterAssistant/settings');
+const eventsStore = require('../../database/recruiterAssistant/events');
+const cursorsStore = require('../../database/recruiterAssistant/cursors');
+const workerService = require('../../services/recruiterAssistant/worker');
+const { recordWorkerEvent, WorkerEventError } = require('../../services/recruiterAssistant/events');
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const CHAT_ID = /^-?[1-9]\d{0,18}$/;
+const MESSAGE_ID = /^[1-9]\d{0,18}$/;
+
+/** What the worker is told: everything it needs to decide, and no credential. */
+function workerView(s, spentTodayUsd) {
+  return {
+    mode: s.mode,
+    paused: s.paused,
+    timezone: s.timezone,
+    schedule: s.schedule,
+    model: s.model,
+    dailyBudgetUsd: s.dailyBudgetUsd,
+    scanIntervalMinutes: s.scanIntervalMinutes,
+    scanChatIds: s.scanChatIds,
+    watchFolderId: s.watchFolderId,
+    watchChatIds: s.watchChatIds,
+    rulesText: s.rulesText,
+    maxCpm: s.maxCpm,
+    minExperienceYears: s.minExperienceYears,
+    maxDriverAge: s.maxDriverAge,
+    spentTodayUsd,
+  };
+}
+
+function createRecruiterAssistantInternalRouter({ telegram = null, worker = workerService } = {}) {
+  const router = express.Router();
+
+  router.use((req, res, next) => {
+    const peer = req.socket?.remoteAddress || '';
+    if (!LOOPBACK.has(peer) || !worker.isWorkerToken(req.headers['x-ra-token'])) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    return next();
+  });
+
+  const fail = (res, err, what) => {
+    if (err instanceof WorkerEventError) return res.status(400).json({ error: `invalid ${err.message}` });
+    console.error(`[RA] internal ${what} failed:`, err.code || err.message);
+    return res.status(500).json({ error: `${what} failed` });
+  };
+
+  router.get('/settings', async (req, res) => {
+    try {
+      const s = await settingsStore.getSettings();
+      const spent = await eventsStore.spentToday(s.timezone);
+      return res.json(workerView(s, spent));
+    } catch (err) {
+      return fail(res, err, 'settings');
+    }
+  });
+
+  router.get('/cursors', async (req, res) => {
+    try {
+      return res.json({ cursors: await cursorsStore.getCursors() });
+    } catch (err) {
+      return fail(res, err, 'cursors');
+    }
+  });
+
+  router.put('/cursors', async (req, res) => {
+    const chatId = String(req.body?.chatId ?? '');
+    const lastMessageId = String(req.body?.lastMessageId ?? '');
+    if (!CHAT_ID.test(chatId) || !MESSAGE_ID.test(lastMessageId)) {
+      return res.status(400).json({ error: 'invalid cursor' });
+    }
+    try {
+      return res.json({ lastMessageId: await cursorsStore.advanceCursor(chatId, lastMessageId) });
+    } catch (err) {
+      return fail(res, err, 'cursor');
+    }
+  });
+
+  router.post('/events', async (req, res) => {
+    try {
+      return res.json(await recordWorkerEvent(req.body, { telegram }));
+    } catch (err) {
+      return fail(res, err, 'event');
+    }
+  });
+
+  router.post('/heartbeat', (req, res) => {
+    worker.noteWorkerHeartbeat(req.body || {});
+    return res.json({ ok: true });
+  });
+
+  return router;
+}
+
+module.exports = { createRecruiterAssistantInternalRouter, workerView };

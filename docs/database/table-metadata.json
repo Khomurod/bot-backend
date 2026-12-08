@@ -413,6 +413,27 @@
       "service": "bot (services/hiringStages/cdlStep.js writes; deleted after 60 days by the hiring worker), admin (Settings -> Safety Approvals -> 6, the latest reads)",
       "sourceOfTruth": "A 'written' row means the conversation's CDL is never read again; any other ending belongs to its tag.",
       "danger": "NEVER a CDL value: no date of birth, licence number, address or anything else read off the card. The values go to Bitrix only. tests/hiringCdlPg.test.js pins the column list."
+    },
+    "recruiter_assistant_settings": {
+      "purpose": "Recruiter Assistant (migration 0115): single row - mode (off/shadow; ask/auto reserved), pause, working hours, Claude model, daily dollar limit, the chats to read, the owner's rules text, hard limits, the owner who gets the drafts, and the four credentials as ciphertext.",
+      "status": "active",
+      "service": "admin (Settings -> Recruiter Assistant, super admins only), bot (services/recruiterAssistant/worker.js reads it to start or stop the worker; /recruiter pause/resume)",
+      "sourceOfTruth": "This table. The worker reads it through /api/internal/recruiter-assistant/settings, never directly.",
+      "danger": "The *_encrypted columns open the owner's whole Telegram account and the Anthropic key: encrypted only under INTEGRATION_SECRET_KEY, never returned, logged or audited. CHECKs refuse any mode but off without a reached owner and all four credentials."
+    },
+    "recruiter_assistant_events": {
+      "purpose": "One row per Recruiter Assistant decision (or skip): the chat, what it would send, why, the model and its cost. The day's spend is the sum of cost_usd.",
+      "status": "active",
+      "service": "bot (POST /api/internal/recruiter-assistant/events writes; dataRetention deletes after 90 days), admin (the latest decisions)",
+      "sourceOfTruth": "The worker's reports, checked and clipped by services/recruiterAssistant/events.js; event_key makes a retried report a no-op.",
+      "danger": "Holds recruiters' words and chat titles: kept 90 days only."
+    },
+    "recruiter_assistant_cursors": {
+      "purpose": "The newest Telegram message the Recruiter Assistant handled, per chat.",
+      "status": "active",
+      "service": "bot (PUT /api/internal/recruiter-assistant/cursors)",
+      "sourceOfTruth": "This table. Only ever moves forward (GREATEST).",
+      "danger": "Deleting a row makes the worker start that chat again at its newest message (history is never answered), so nothing is lost or repeated."
     }
   }
 }

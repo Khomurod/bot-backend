@@ -54,6 +54,7 @@ const { createLeadsRoutes } = require('./routes/leadsRoutes');
 const { createMessageManagerRoutes } = require('./routes/messageManagerRoutes');
 const { createEmployeeBirthdayRoutes } = require('./routes/employeeBirthdayRoutes');
 const { createCompanyEmployeesRouter } = require('./routes/companyEmployeesRoutes');
+const { createRecruiterAssistantInternalRouter } = require('./routes/recruiterAssistantInternalRoutes');
 
 const adminBuildDir = path.join(__dirname, '..', 'admin', 'build');
 const adminSpaIndexPath = path.join(adminBuildDir, 'index.html');
@@ -141,6 +142,10 @@ app.use(createRemoteRoutes());
 
 // ─── Facebook internal endpoints + connect/OAuth flow ───
 app.use(createFacebookConnectRoutes({ db, internalSharedSecretGuard }));
+
+// ─── Recruiter Assistant worker → hub (loopback + the running worker's token) ───
+// docs/architecture/recruiter-assistant.md; anything else gets a 404.
+app.use('/api/internal/recruiter-assistant', createRecruiterAssistantInternalRouter({ telegram: bot.telegram }));
 
 // ─── Recruiter self-serve RingCentral login (public: the link is the credential) ───
 app.use(createRingCentralConnectRoutes());

@@ -11,7 +11,6 @@
 
 const { query } = require('../pool');
 
-const RETENTION_DAYS = 90;
 const MAX_TEXT = 4000;
 
 function clip(value, max = MAX_TEXT) {
@@ -86,20 +85,9 @@ async function spentToday(timezone) {
   return Number(rows[0]?.spent || 0);
 }
 
-/** The hourly retention pass: decisions older than RETENTION_DAYS. */
-async function pruneOldEvents(days = RETENTION_DAYS) {
-  const { rowCount } = await query(
-    "DELETE FROM recruiter_assistant_events WHERE created_at < NOW() - make_interval(days => $1)",
-    [days],
-  );
-  return rowCount || 0;
-}
-
 module.exports = {
-  RETENTION_DAYS,
   recordEvent,
   markOwnerNotified,
   listRecent,
   spentToday,
-  pruneOldEvents,
 };

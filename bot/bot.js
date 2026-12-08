@@ -28,6 +28,7 @@ const { registerLessonReplyHandlers } = require('./handlers/lessonReplyHandlers'
 const { registerBoardBitrixReplyHandlers } = require('./handlers/boardBitrixReplyHandlers');
 const { registerBoardBitrixButtonHandlers } = require('./handlers/boardBitrixButtonHandlers');
 const { registerDispatchCommands } = require('./handlers/dispatchCommandHandlers');
+const { registerRecruiterAssistantHandlers } = require('./handlers/recruiterAssistantHandlers');
 const { registerStartHandler } = require('./handlers/startHandlers');
 const { registerSurveyCallbackHandlers } = require('./handlers/surveyCallbackHandlers');
 const { createBotSenders } = require('./senders');
@@ -218,6 +219,11 @@ async function startBot() {
     // "Send Single Message" (pick one group). Delivers any content verbatim
     // via copyMessage. Reuses the shared broadcast targeting service.
     registerCreatorControlPanel(bot);
+
+    // /recruiter + Pause / Resume for the Recruiter Assistant's owner, private
+    // chat only (docs/architecture/recruiter-assistant.md). Before the
+    // anonymous-feedback flow and the survey catch-all below.
+    registerRecruiterAssistantHandlers(bot);
 
     // Dispatcher group command: /location. (/load, /update and /status went
     // with the dispatcher ETA feature, October 2026.)

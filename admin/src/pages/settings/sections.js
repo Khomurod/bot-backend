@@ -34,6 +34,8 @@ export const SETTINGS_GROUPS = Object.freeze([
       { key: "bitrix", label: "Bitrix24" },
       { key: "metacrm", label: "Facebook ↔ Bitrix" },
       { key: "safety", label: "Safety Approvals" },
+      // December 2026: the owner's own Telegram account with third-party recruiters.
+      { key: "recruiter_assistant", label: "Recruiter Assistant" },
     ],
   },
   {

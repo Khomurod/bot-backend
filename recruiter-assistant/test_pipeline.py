@@ -95,6 +95,19 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.brain.calls, [])
         self.assertEqual(self.hub.events, [])
 
+    async def test_a_chat_known_at_start_answers_its_very_first_new_message(self):
+        reader = FakeReader()
+        reader.chats[DM] = [msg(1, DM, "old offer")]
+        self.reader, self.hub, self.brain, self.now = reader, FakeHub(), FakeBrain(), OPEN
+        self.p = pl.Pipeline(reader, self.brain, self.hub, clock=lambda: self.now, log=lambda *_: None)
+        await self.p.load()
+        await self.p.refresh_folder()
+        self.assertEqual(self.hub.cursor_store[str(DM)], 1)
+        reader.chats[DM].append(msg(2, DM, "Hello, company driver available"))
+        await self.p.handle_chat(DM, "chat")
+        self.assertEqual(len(self.brain.calls), 1)
+        self.assertEqual(self.hub.events[0]["messageIds"], ["2"])
+
     async def test_a_new_recruiter_message_is_decided_and_recorded_with_its_cost(self):
         await self.make()
         self.hub.cursor_store[str(DM)] = 2

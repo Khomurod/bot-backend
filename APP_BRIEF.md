@@ -98,10 +98,11 @@ and of the leads worker beside Coolify, on the same tokens.
 |---|---|---|
 | `driver-feedback-bot` | this repo | `index.js` — the whole Node app: Telegram bot + Express API + admin SPA + all background jobs |
 | `facebook-leads-engine` | this repo (`leads-bot/`) | Python FastAPI lead worker. In the main deployment `index.js` **spawns it as a child process**; it can also run standalone |
+| `recruiter-assistant` | this repo (`recruiter-assistant/`) | Python worker (Telethon + the Anthropic SDK) logged in as the **owner's own Telegram account** (not a bot), reading third-party recruiter chats and drafting answers. `index.js` spawns it only while Settings → Recruiter Assistant is not Off; stage 1 is read-only ("Shadow"). `docs/architecture/recruiter-assistant.md` |
 | Samsara safety poller | **separate repo** `Khomurod/samsara-integration`, deployed on **Render's free plan** (`samsara-integration.onrender.com`) | Polls Samsara safety events → dashcam alerts to Telegram. **A free Render web service sleeps after 15 minutes without a request, and asleep it polls nothing**: it needs an external ping to its own `/health` every ~10 minutes (its README), or a host that does not sleep. On 2 November 2026 it was found asleep, which is what the hub's `samsara_safety_pipeline` line reads as down |
 | Dispatcher Board | **not a service of ours** — since November 2026 the board service `board.wenzellc.com/api/public/v1/board` (key `DISPATCH_BOARD_API_KEY` in Settings → Secrets, sent in a header; fleet read from the truck's suffix — `docs/architecture/dispatcher-board.md`); before that an external Google Apps Script web app over the dispatchers' spreadsheet | Read-only, polled. **Read for Home Time's home-in / home-out** (a dispatcher's `HOME` opens a home stay, the truck back in the pool closes it) **and, since 29 October 2026, as the source of truth the Board ↔ Bitrix check compares Bitrix24 with** (`docs/architecture/board-bitrix-check.md`); Wenze stays the authority on who a person is and whether they are home. Read only while Settings → Dispatcher Board's switch is on and a connection exists: the `DISPATCH_BOARD_API_KEY` secret (the board service, https only) or, failing that, the old Apps Script address and token saved there |
 
-The three cooperate in **two different ways** — do not confuse them:
+They cooperate in **two different ways** — do not confuse them:
 
 - **Node hub ↔ Samsara service: shared PostgreSQL only.** Same `DATABASE_URL`,
   no in-process link and no HTTP link between them. The Samsara service reads
@@ -124,6 +125,11 @@ The three cooperate in **two different ways** — do not confuse them:
   It calls the hub at `LOCAL_API_BASE_URL` with
   `LEADS_INTERNAL_SHARED_SECRET`, and the hub proxies `/webhook` + `/rc-webhook`
   to it. **All lead persistence happens on the Node side.**
+- **Node hub ↔ Recruiter Assistant worker: internal HTTP only, too** —
+  `/api/internal/recruiter-assistant/*`, accepted only from the loopback
+  address with the token the hub generated for the child it spawned. The
+  worker has no database access and gets a **minimal environment** (its own
+  `RA_*` values), never the hub's `process.env`.
 
 Hard constraints of this deployment:
 
@@ -140,9 +146,11 @@ Hard constraints of this deployment:
 - **All Telegram traffic is pinned to IPv4** via `services/telegramAgent.js`.
   The host's IPv6 path to `api.telegram.org` black-holes multi-packet upload
   bodies. **Do not remove that agent.**
-- The Python child is supervised with exponential-backoff restart and a
+- The Python children are supervised with exponential-backoff restart and a
   **circuit breaker** (5 crashes in 3 minutes → stop restarting; exit code 78 =
-  permanent config error, never restarted).
+  permanent config error, never restarted), shared in
+  `services/process/childProcess.js`. The Recruiter Assistant's supervisor
+  retries a stopped worker only when its settings are saved again.
 - `main` auto-deploys (Coolify on the VPS). A push opens and merges nothing by itself —
   the agent opens the PR, the repository owner merges it — but the owner may
   merge at any moment, so **review the complete diff BEFORE pushing**

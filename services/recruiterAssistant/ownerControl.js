@@ -1,0 +1,66 @@
+'use strict';
+
+/**
+ * Recruiter Assistant: the owner's `/recruiter` card and its Pause / Resume
+ * buttons in the Wenze bot's private chat. docs/architecture/recruiter-assistant.md
+ * → Owner control in Telegram.
+ *
+ * Obeyed only from the saved owner's numeric Telegram id, in a private chat
+ * (docs/architecture/control-channel.md rule 2: a username is never evidence,
+ * being in a chat is not authorisation). Anyone else gets nothing.
+ * A button carries only a one-letter code; pausing twice is still paused.
+ */
+
+const settingsStore = require('../../database/recruiterAssistant/settings');
+const eventsStore = require('../../database/recruiterAssistant/events');
+const { statusText } = require('../../lib/recruiterAssistant/messages');
+const workerService = require('./worker');
+
+const CALLBACK_PATTERN = /^rast:[prs]$/;
+
+function keyboard(settings) {
+  const toggle = settings.paused
+    ? { text: '▶️ Resume', callback_data: 'rast:r' }
+    : { text: '⏸ Pause', callback_data: 'rast:p' };
+  return { inline_keyboard: [[toggle, { text: '🔄 Refresh', callback_data: 'rast:s' }]] };
+}
+
+function isOwner(settings, telegramUserId, chatType) {
+  return Boolean(settings.ownerTelegramId)
+    && chatType === 'private'
+    && String(telegramUserId || '') === String(settings.ownerTelegramId);
+}
+
+async function card(settings, worker = workerService) {
+  const spent = settings.tableMissing ? 0 : await eventsStore.spentToday(settings.timezone);
+  return { text: statusText(settings, worker.workerStatus(), spent), replyMarkup: keyboard(settings) };
+}
+
+/** `/recruiter`: the status card for the owner, null for anyone else. */
+async function statusFor({ telegramUserId, chatType }) {
+  const settings = await settingsStore.getSettings({ fresh: true });
+  if (!isOwner(settings, telegramUserId, chatType)) return null;
+  return card(settings);
+}
+
+/**
+ * A press on the card. @returns {{text: string, edit?: object, alert?: boolean}}
+ * where `edit` is the refreshed card; a stranger gets an empty toast.
+ */
+async function press({ data, telegramUserId, chatType }) {
+  if (!CALLBACK_PATTERN.test(String(data || ''))) return { text: '' };
+  let settings = await settingsStore.getSettings({ fresh: true });
+  if (!isOwner(settings, telegramUserId, chatType)) return { text: '' };
+  const code = String(data).slice(-1);
+  let text = 'Up to date.';
+  if (code === 'p') {
+    settings = await settingsStore.setPaused(true);
+    text = 'Paused. Nothing is decided until you press Resume.';
+  } else if (code === 'r') {
+    settings = await settingsStore.setPaused(false);
+    text = 'Resumed.';
+  }
+  return { text, edit: await card(settings) };
+}
+
+module.exports = { CALLBACK_PATTERN, statusFor, press, isOwner, keyboard };

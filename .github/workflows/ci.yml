@@ -136,6 +136,19 @@ jobs:
       - name: Run the Python leads-bot tests
         run: python -m unittest discover -s leads-bot -p "test_*.py"
 
+      # Pure rules and the shadow pipeline with fakes: no Telethon, no
+      # Anthropic SDK and no network are needed (recruiter-assistant/test_*.py).
+      - name: Run the Python Recruiter Assistant tests
+        run: python -m unittest discover -s recruiter-assistant -p "test_*.py"
+
+      # The image installs these on the same Python 3.11 (Dockerfile): prove
+      # they install and the worker's entry modules import, before a merge
+      # can break the deploy.
+      - name: Install the Recruiter Assistant's packages and import the worker
+        run: |
+          pip install -r recruiter-assistant/requirements.txt
+          python -c "import sys; sys.path.insert(0, 'recruiter-assistant'); import telegram_io, brain, main, login"
+
   integration:
     name: PostgreSQL integration tests
     runs-on: ubuntu-latest
