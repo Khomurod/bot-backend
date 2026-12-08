@@ -12,6 +12,7 @@ import RecentCard from "./recruiterAssistant/RecentCard";
 import ChatCard from "./recruiterAssistant/ChatCard";
 import ContactsCard from "./recruiterAssistant/ContactsCard";
 import LessonsCard from "./recruiterAssistant/LessonsCard";
+import ModelStatsCard from "./recruiterAssistant/ModelStatsCard";
 
 /**
  * Settings → Recruiter Assistant. docs/architecture/recruiter-assistant.md.
@@ -123,6 +124,7 @@ export default function RecruiterAssistantTab() {
       <ContactsCard {...props} />
       <RulesCard {...props} />
       <HoursCard {...props} />
+      <ModelStatsCard view={view} />
       <RecentCard view={view} onRefresh={load} busy={busy} />
     </div>
   );

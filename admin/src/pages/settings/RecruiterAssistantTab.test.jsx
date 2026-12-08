@@ -203,3 +203,22 @@ test("Auto is a mode, and how sure it must be is saved from the select", async (
   fireEvent.change(screen.getByLabelText("How sure it must be to send by itself"), { target: { value: "90" } });
   await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ autoMinConfidence: 90 }));
 });
+
+test("what the models cost: per model, the cascade, and the trial estimate; the trial switch", async () => {
+  api.getRecruiterAssistant.mockResolvedValue({
+    ...VIEW,
+    settings: { ...SETTINGS, model: "claude-sonnet-5-5", cascadeTrial: false },
+    modelStats: {
+      days: 7,
+      byModel: [{ model: "claude-sonnet-5-5", decisions: 12, costUsd: 0.4 }],
+      cascade: [],
+      trial: { compared: 10, haikuAlone: 7, haikuAloneAgreed: 6, haikuCostUsd: 0.01, chosenCostUsd: 0.3, estimatedCascadeCostUsd: 0.1 },
+    },
+  });
+  render(<RecruiterAssistantTab />);
+  expect(await screen.findByText(/What the models cost \(last 7 days\)/)).toBeTruthy();
+  expect(screen.getByText(/Haiku alone would have decided 7 \(70%\); of those it chose the/)).toBeTruthy();
+  expect(screen.getByText(/it would have been about \$0.10/)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText(/Trial of "cheapest first"/));
+  await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ cascadeTrial: true }));
+});

@@ -51,6 +51,9 @@ function workerView(s, spentTodayUsd, refreshTelegram = false, lessonsText = '')
     maxPercentPay: s.maxPercentPay,
     maxFeeUsd: s.maxFeeUsd,
     hourlySendCap: s.hourlySendCap,
+    // The cascade's bar is the owner's Auto bar (migration 0121); the trial is 0122.
+    autoMinConfidence: s.autoMinConfidence,
+    cascadeTrial: s.cascadeTrial,
     spentTodayUsd,
     refreshTelegram,
   };

@@ -35,7 +35,7 @@ const PATCH_FIELDS = [
   'mode', 'paused', 'timezone', 'schedule', 'model', 'dailyBudgetUsd', 'scanIntervalMinutes',
   'scanChatIds', 'watchFolderId', 'scanFolderId', 'watchChatIds', 'rulesText', 'maxCpm', 'minExperienceYears',
   'maxDriverAge', 'maxPercentPay', 'maxFeeUsd', 'hourlySendCap', 'approvalMinutes', 'ownerTelegramId', 'notifyDrafts', 'contacts',
-  'autoMinConfidence',
+  'autoMinConfidence', 'cascadeTrial',
 ];
 
 function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, worker = workerService }) {
@@ -45,9 +45,12 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
   async function view() {
     const settings = await settingsStore.getSettings({ fresh: true });
     const empty = { lessons: [], examples: { count: 0, lastAdded: null, newest: null } };
-    const [spentTodayUsd, recent, learned] = settings.tableMissing
-      ? [0, [], empty]
-      : await Promise.all([eventsStore.spentToday(settings.timezone), eventsStore.listRecent(50), learning.overview()]);
+    const [spentTodayUsd, recent, learned, modelStats] = settings.tableMissing
+      ? [0, [], empty, null]
+      : await Promise.all([
+        eventsStore.spentToday(settings.timezone), eventsStore.listRecent(50), learning.overview(),
+        eventsStore.modelStats(7).catch(() => null),
+      ]);
     return {
       settings,
       missing: rules.missingToRun(settings),
@@ -57,6 +60,7 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
       spentTodayUsd,
       recent,
       learning: learned,
+      modelStats,
     };
   }
 
