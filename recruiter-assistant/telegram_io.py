@@ -66,6 +66,18 @@ class TelegramReader:
         # every chat id below be resolved without asking Telegram per message.
         await self.client.get_dialogs()
 
+    @staticmethod
+    def _links(message):
+        links = []
+        for entity in getattr(message, "entities", None) or []:
+            url = getattr(entity, "url", None)
+            user_id = getattr(entity, "user_id", None)
+            if url:
+                links.append(str(url))
+            elif user_id:
+                links.append(f"tg://user?id={user_id}")
+        return tuple(links[:10])
+
     def _convert(self, message):
         sender = getattr(message, "sender", None)
         text = message.message or ""
@@ -81,6 +93,8 @@ class TelegramReader:
             media=_media_label(message),
             reply_to=getattr(message, "reply_to_msg_id", None),
             mentions_owner=mentions,
+            sender_username=(getattr(sender, "username", None) or "") if sender else "",
+            links=self._links(message),
         )
 
     @staticmethod
@@ -114,6 +128,15 @@ class TelegramReader:
 
     def me_info(self):
         return {"id": self.me_id, "name": self.me_name, "username": self.me_username}
+
+    async def resolve(self, target):
+        """A recipient as the model names it ("@username" or a chat id) → a marked chat id."""
+        text = str(target or "").strip()
+        if text.lstrip("-").isdigit():
+            return int(text)
+        if text.startswith("@") and len(text) > 1:
+            return utils.get_peer_id(await self.client.get_input_entity(text[1:]))
+        raise ValueError("not a chat id or @username")
 
     async def chat_info(self, chat_id):
         entity = await self.client.get_entity(chat_id)

@@ -10,6 +10,7 @@ import RulesCard from "./recruiterAssistant/RulesCard";
 import HoursCard from "./recruiterAssistant/HoursCard";
 import RecentCard from "./recruiterAssistant/RecentCard";
 import ChatCard from "./recruiterAssistant/ChatCard";
+import ContactsCard from "./recruiterAssistant/ContactsCard";
 
 /**
  * Settings → Recruiter Assistant. docs/architecture/recruiter-assistant.md.
@@ -112,6 +113,7 @@ export default function RecruiterAssistantTab() {
       <OwnerCard {...props} onTest={testMessage} />
       <CredentialsCard {...props} onSave={saveCredentials} onClear={clearCredentials} />
       <SourcesCard {...props} onRefreshFolders={refreshFolders} />
+      <ContactsCard {...props} />
       <RulesCard {...props} />
       <HoursCard {...props} />
       <RecentCard view={view} onRefresh={load} busy={busy} />

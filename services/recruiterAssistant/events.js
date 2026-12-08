@@ -43,6 +43,23 @@ function count(value) {
   return Number.isInteger(n) && n >= 0 && n <= 50_000_000 ? n : 0;
 }
 
+/** Stage C: send to / forward to another chat; anything else is dropped. Recipients are re-checked when sent. */
+function cleanActions(list) {
+  const out = [];
+  for (const a of Array.isArray(list) ? list.slice(0, 5) : []) {
+    const to = text(a?.to, 64);
+    if (!to) continue;
+    if (a.type === 'send' && Array.isArray(a.messages) && a.messages.length) {
+      out.push({ type: 'send', to, messages: a.messages.slice(0, 3).map((m) => text(m, 500)) });
+    } else if (a.type === 'forward' && Array.isArray(a.message_ids)) {
+      const ids = a.message_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 20);
+      const from = text(a.from_chat, 64);
+      if (ids.length && from) out.push({ type: 'forward', to, from_chat: from, message_ids: ids });
+    }
+  }
+  return out;
+}
+
 function cleanDraft(draft) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
   const out = {};
@@ -50,6 +67,8 @@ function cleanDraft(draft) {
   if (MESSAGE_ID.test(String(draft.message_id ?? ''))) out.message_id = Number(draft.message_id);
   if (/^[1-9]\d{0,18}$/.test(String(draft.author_id ?? ''))) out.author_id = String(draft.author_id);
   if (Array.isArray(draft.held_by)) out.held_by = draft.held_by.slice(0, 10).map((h) => text(h, 120));
+  const actions = cleanActions(draft.actions);
+  if (actions.length) out.actions = actions;
   return Object.keys(out).length ? out : null;
 }
 

@@ -15,7 +15,8 @@ unread), called only by `outbox.py` for drafts the owner approved with ✅;
 | `main.py` | Entry point: start-up, the minute tick, the five-minute heartbeat |
 | `config.py` | The `RA_*` values the hub passes; exit 78 when one is missing |
 | `telegram_io.py` | Telethon, reading only |
-| `outbox.py`, `sender.py` | Stage 3: send what the owner approved, after a last look at the chat; the only writer |
+| `outbox.py`, `sender.py` | Send what the owner approved (a reply after a last look at the chat; actions elsewhere to allowed chats only); the only writer |
+| `commands.py` | The owner's plain-words chat: answers and change proposals |
 | `brain.py` | The only file that imports the Anthropic SDK; one question, structured answer |
 | `pipeline.py` | Read → pre-filter → ask → guard → record; schedule, budget, catch-up |
 | `prefilter.py`, `guards.py`, `decisions.py`, `prompts.py`, `schedule.py`, `pricing.py` | The pure rules |

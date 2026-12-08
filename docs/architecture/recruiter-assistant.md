@@ -32,6 +32,7 @@ see the owner's private chats. So the feature logs in as the owner's account
 | 1 | `off` | Nothing. The worker process is not started. |
 | 1 | `shadow` | Read the watched chats, decide, and tell the owner what it **would** send. Sends nothing to anybody else. |
 | 3 | `ask` | The same draft goes to the owner with ✅ / ✖; only the owner's ✅ sends it (below). |
+| C | `ask` | Also acts elsewhere on the owner's standing orders: send to / forward to the chats and contacts the owner allowed (below). |
 | 4 (later) | `auto` | Sends by itself within the hard limits below. |
 
 `auto` is in the table's CHECK so its stage needs no migration, but **the
@@ -259,8 +260,31 @@ sent only after the owner's ✅ on it.
   one line is added: approved, skipped, too late, sent, not sent and why, or
   "the chat moved on". A failure is never retried by itself.
 
+## Stage C: acting elsewhere, on the owner's standing orders (migration 0119)
+
+The owner, 8 December 2026: "after Safety approves a driver, send the driver's
+card from my account to the dispatch manager; I give his Telegram id; no new
+code for that."
+
+- Besides answering in the chat it reads, a decision may carry up to five
+  `actions`: **send** 1 to 3 messages to another chat, or **forward** messages
+  (an album stays an album) from a chat it reads to another chat. Posting a
+  driver to HIRING is spelled the same way: forward the documents, send the
+  caption, both to the hiring chat; the caption never goes to the recruiter.
+- **Who may receive** is checked in code, never left to the model: the chats
+  of the two folders, `watch_chat_ids` / `scan_chat_ids`, the chat being
+  answered, and the owner's `contacts` (`[{name, chatId}]`, edited on the page
+  or by a ✅ on a chat proposal). A contact name is turned into its id; any
+  other recipient turns the decision into `ask_owner` before it is recorded,
+  and "@username" is resolved and checked again right before sending. A
+  forward may only come from a chat it reads.
+- **Every text it would send passes the guards** (no money above the fee limit,
+  no CPM above the ceiling, no card / SSN / code / link); one failed action
+  holds the whole decision for the owner.
+- In "Ask me first" the whole decision waits for one ✅ and the outbox does it
+  in order; a failure names the step it stopped at. The owner's standing
+  orders (`rules_append` from the chat) say when to do what.
+
 ## Not built yet
 
-Mode `auto` (stage 4), posting a driver's documents to HIRING with the
-recruiter's link and the Safety tag, and relaying Safety's answers from HIRING
-to the recruiter's chat. Each arrives with its own PR, behind its own switch.
+Mode `auto` (stage 4): every send still needs the owner's ✅.

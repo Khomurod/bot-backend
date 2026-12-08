@@ -10,17 +10,25 @@ owner's hourly cap):
   reported `stale` and nothing is sent: the next message gets a fresh draft.
 - An opening message to a post's author (from a group scan) is sent as
   approved: the first message, the forwarded post, the rest.
+- Stage C: then the draft's other actions, in order (send to another chat,
+  forward messages), each recipient resolved and checked against the chats the
+  owner allowed (`allowed_ids`) right before it is used.
 - Whatever happens is reported to the hub, which tells the owner. A failure
   is never retried by itself: the owner decides again.
 """
 
 
+class NotAllowed(Exception):
+    pass
+
+
 class Outbox:
-    def __init__(self, reader, sender, hub, log=print):
+    def __init__(self, reader, sender, hub, log=print, allowed_ids=lambda: set()):
         self.reader = reader
         self.sender = sender
         self.hub = hub
         self.log = log
+        self.allowed_ids = allowed_ids
 
     async def run_once(self):
         items = await self.hub.approved()
@@ -35,20 +43,47 @@ class Outbox:
     async def _send(self, item):
         draft = item.get("draft") or {}
         messages = [m for m in draft.get("messages") or [] if str(m).strip()]
-        if not messages:
-            return "failed", "the draft has no message"
+        actions = draft.get("actions") or []
+        if item.get("action", "reply") != "reply":
+            messages = []
+        if not messages and not actions:
+            return "failed", "the draft has nothing to send"
+        step = "the reply"
         try:
             if draft.get("message_id"):
                 await self.sender.opener(int(item["chatId"]), int(draft["message_id"]), messages)
                 return "sent", None
             chat_id = int(item["chatId"])
-            if not await self._still_current(chat_id, item.get("messageIds") or []):
-                return "stale", None
-            await self.sender.reply(chat_id, messages)
+            # "messages" are words INTO this chat only for a reply; a HIRING post's caption
+            # travels as an action to the hiring chat, never to the recruiter.
+            if messages and item.get("action", "reply") == "reply":
+                if not await self._still_current(chat_id, item.get("messageIds") or []):
+                    return "stale", None
+                await self.sender.reply(chat_id, messages)
+            for number, action in enumerate(actions, 1):
+                step = f"action {number}"
+                to = await self._recipient(action["to"], chat_id)
+                if action["type"] == "send":
+                    await self.sender.reply(to, action["messages"])
+                else:
+                    source = await self._recipient(action["from_chat"], chat_id)
+                    await self.sender.forward(to, source, action["message_ids"])
             return "sent", None
+        except NotAllowed as err:
+            return "failed", f"{step}: {err}"
         except Exception as err:  # noqa: BLE001 - reported to the owner in words, never retried
-            self.log(f"[RA] sending draft {item.get('id')} failed: {type(err).__name__}")
-            return "failed", f"Telegram refused it ({type(err).__name__})"
+            self.log(f"[RA] sending draft {item.get('id')} failed at {step}: {type(err).__name__}")
+            return "failed", f"{step}: Telegram refused it ({type(err).__name__})"
+
+    async def _recipient(self, target, chat_id):
+        """Resolve "@username" or an id, and refuse a chat the owner did not allow."""
+        try:
+            resolved = await self.reader.resolve(target)
+        except Exception as err:  # noqa: BLE001 - an unknown name is a refusal, not a guess
+            raise NotAllowed(f"{target} could not be found") from err
+        if resolved != chat_id and resolved not in self.allowed_ids():
+            raise NotAllowed(f"{target} is not a chat you allowed")
+        return resolved
 
     async def _still_current(self, chat_id, message_ids):
         answered = max((int(i) for i in message_ids), default=0)

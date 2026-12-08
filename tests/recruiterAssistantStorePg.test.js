@@ -97,3 +97,13 @@ test('migration 0117: the folders the worker saw are kept, and the login fills a
     assert.equal(again.scanFolderId, 9);
     await assert.rejects(h.query('UPDATE recruiter_assistant_settings SET scan_folder_id = 0'), /check constraint/);
   });
+
+test('migration 0119: contacts are a list of at most 30', { skip: skipWithoutPg() }, async (t) => {
+  const { h, settings } = await setup(t);
+  await h.query(fs.readFileSync(
+    path.join(__dirname, '..', 'database', 'migrations', '0119_recruiter_assistant_contacts.sql'), 'utf8',
+  ));
+  const saved = await settings.updateSettings({ contacts: [{ name: 'Dispatch John', chatId: '123456789' }] });
+  assert.deepEqual(saved.contacts, [{ name: 'Dispatch John', chatId: '123456789' }]);
+  await assert.rejects(h.query(`UPDATE recruiter_assistant_settings SET contacts = '{"a": 1}'::jsonb`), /check constraint/);
+});

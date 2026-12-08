@@ -74,6 +74,7 @@ async function claimForWorker({ telegram } = {}) {
   return claimed.map((e) => ({
     id: e.id,
     source: e.source,
+    action: e.action,
     chatId: e.chatId,
     messageIds: e.messageIds,
     draft: e.draft,
