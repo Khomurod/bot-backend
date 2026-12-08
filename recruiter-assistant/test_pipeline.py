@@ -263,3 +263,16 @@ class RecipientsTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoModeTest(unittest.IsolatedAsyncioTestCase):
+    async def test_auto_decides_like_ask_and_reports_how_sure_it_was(self):
+        reader, hub, brain = FakeReader(), FakeHub(mode="auto"), FakeBrain()
+        reader.chats[DM] = [msg(1, DM, "hi")]
+        p = pl.Pipeline(reader, brain, hub, clock=lambda: OPEN, log=lambda *_: None)
+        await p.load()
+        await p.refresh_folder()
+        reader.chats[DM].append(msg(2, DM, "solo driver, 5 years"))
+        await p.handle_chat(DM, "chat")
+        self.assertEqual(hub.events[-1]["draft"]["confidence"], 90)
+        self.assertEqual(hub.events[-1]["mode"], "auto")

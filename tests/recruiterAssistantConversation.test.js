@@ -82,7 +82,8 @@ test('a proposal may change only the listed settings, checked like the page, nev
   assert.deepEqual(ok.proposal.settings, { dailyBudgetUsd: 25 });
   assert.match(proposals.normaliseProposal({ kind: 'change', settings: [{ key: 'ownerTelegramId', value: '"1"' }] }).error, /cannot be changed/);
   assert.match(proposals.normaliseProposal({ kind: 'change', settings: [{ key: 'telegramSession', value: '"x"' }] }).error, /cannot be changed/);
-  assert.match(proposals.normaliseProposal({ kind: 'change', settings: [{ key: 'mode', value: '"auto"' }] }).error, /not built yet/);
+  // Auto is a proposal like any other: applied only on the owner's ✅.
+  assert.deepEqual(proposals.normaliseProposal({ kind: 'change', settings: [{ key: 'mode', value: '"auto"' }] }).proposal.settings, { mode: 'auto' });
   assert.match(proposals.normaliseProposal({ kind: 'change', settings: [{ key: 'dailyBudgetUsd', value: '500' }] }).error, /between 1 and 100/);
   assert.equal(proposals.normaliseProposal({ kind: 'none' }).proposal, null);
   assert.match(proposals.normaliseProposal({ kind: 'change', rules_replace_old: 'Missing text' }, 'Old rule.').error, /not in the rules/);

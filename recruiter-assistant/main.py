@@ -3,7 +3,8 @@
 Logs in as the owner's Telegram account, reads the watched chats, decides
 with Claude what the owner would answer, and records it through the hub, which
 tells the owner. In mode "ask" it then sends what the owner approved with ✅
-(outbox.py, sender.py); in mode "shadow" it sends nothing.
+(outbox.py, sender.py); in mode "auto" also what the hub approved because the
+model was sure enough; in mode "shadow" it sends nothing.
 docs/architecture/recruiter-assistant.md.
 
 Exit codes: 78 = a configuration problem no restart can fix (the hub does not
@@ -89,8 +90,8 @@ async def run(conf):
                 await asyncio.sleep(5)
 
     async def send_approved():
-        # Only in "ask": the hub hands out nothing otherwise, but there is no reason to ask it.
-        if pipeline.settings.get("mode") == "ask" and not pipeline.settings.get("paused"):
+        # Only in "ask" and "auto": the hub hands out nothing otherwise, but there is no reason to ask it.
+        if pipeline.settings.get("mode") in ("ask", "auto") and not pipeline.settings.get("paused"):
             await outbox.run_once()
 
     async def on_incoming(chat_id):

@@ -33,10 +33,9 @@ see the owner's private chats. So the feature logs in as the owner's account
 | 1 | `shadow` | Read the watched chats, decide, and tell the owner what it **would** send. Sends nothing to anybody else. |
 | 3 | `ask` | The same draft goes to the owner with ✅ / ✖; only the owner's ✅ sends it (below). |
 | C | `ask` | Also acts elsewhere on the owner's standing orders: send to / forward to the chats and contacts the owner allowed (below). |
-| 4 (later) | `auto` | Sends by itself within the hard limits below. |
+| 4 | `auto` | Sends by itself what the model is at least `auto_min_confidence`% sure of (default 85), within the hard limits below; everything else waits for ✅ as in `ask` (below). |
 
-`auto` is in the table's CHECK so its stage needs no migration, but **the
-settings rules refuse it until it is built**. Only `recruiter-assistant/sender.py`
+Only `recruiter-assistant/sender.py`
 can write to Telegram, and only three things: send a text message, forward a
 recruiter's post, mark a chat unread. Nothing in the worker can edit, delete,
 pin or read-acknowledge a message, and only the outbox calls the sender
@@ -327,6 +326,30 @@ mistake I noticed; in the Telegram bot and in the app."
   rules, lessons and limits win. Reading leaves unread counters as they were;
   learning writes nothing to Telegram.
 
-## Not built yet
+## Stage 4: "Auto" (migration 0121)
 
-Mode `auto` (stage 4): every send still needs the owner's ✅.
+The owner, 8 December 2026: "full auto; when it is not sure (below 85%), it
+asks me with ✅".
+
+- **The hub decides, from the model's own confidence** (0 to 100, reported
+  with every chat decision and every scan match; the worker already turns
+  anything under 70% into a question to the owner). In mode `auto` a decision
+  that would send something is **approved without ✅** when its confidence is
+  at least `auto_min_confidence` (the owner's setting, 70 to 100, default 85)
+  and the guards held nothing (`lib/recruiterAssistant/messages.js` →
+  `sendPlan`). Anything less, a decision without a confidence, and anything
+  held, waits for ✅ exactly as in `ask`, and the notice says why ("sure: 78%,
+  it needs 85%"). A question to the owner (`ask_owner`) is never sent.
+- **The owner is told every time:** a notice "sending by itself" with how sure
+  it was, no buttons, whatever `notify_drafts` says; it gets the same status
+  line as any draft (sent, not sent and why, the chat moved on). A notice that
+  did not arrive does not hold the send back (that is what Auto means); the
+  row says `auto_approved` for good, also on the page.
+- **Everything else is stage 3's:** `recorded → approved` is one conditional
+  UPDATE (`approveAutomatically`), then the same claim, the last look at the
+  chat (a stale reply is not sent), the hourly cap, pacing, unread mark, the
+  allowed recipients checked twice, and the expiry of an approval no worker
+  picked up in time.
+- **Kill switches:** Pause (page, `/recruiter`) or Off: nothing approved is
+  handed to the worker, and what waits expires. `/recruiter` has an ⚡ Auto
+  button; the owner's chat may propose Auto, applied only on ✅.

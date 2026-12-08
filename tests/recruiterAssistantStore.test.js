@@ -89,6 +89,10 @@ test('Shadow is refused until everything is there, then allowed', async () => {
   assert.ok(await store.markOwnerVerified('777'));
   const on = await store.updateSettings({ mode: 'shadow' }, 1);
   assert.equal(on.mode, 'shadow');
+  // Stage 4: Auto needs exactly what Shadow needs; its confidence bar is saved like any limit.
+  assert.equal(on.autoMinConfidence, 85);
+  const auto = await store.updateSettings({ mode: 'auto', autoMinConfidence: 90 }, 1);
+  assert.deepEqual([auto.mode, auto.autoMinConfidence], ['auto', 90]);
 });
 
 test('a new owner switches it off and needs a new test message; a proof for another person does not count', async () => {

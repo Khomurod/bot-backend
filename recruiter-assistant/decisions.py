@@ -58,8 +58,9 @@ SCAN_SCHEMA = {
                     "message_id": {"type": "integer"},
                     "reason": {"type": "string"},
                     "messages": {"type": "array", "items": {"type": "string"}},
+                    "confidence": {"type": "integer"},
                 },
-                "required": ["message_id", "reason", "messages"],
+                "required": ["message_id", "reason", "messages", "confidence"],
                 "additionalProperties": False,
             },
         },
@@ -130,6 +131,13 @@ def _extra_actions(raw):
     return out, problems
 
 
+def _confidence(item):
+    try:
+        return max(0, min(100, int(item.get("confidence"))))
+    except (TypeError, ValueError):
+        return 0
+
+
 def finalize_chat(text, max_cpm=85, max_fee_usd=0):
     """The decision to record for a conversation, from the model's raw text."""
     try:
@@ -159,7 +167,9 @@ def finalize_chat(text, max_cpm=85, max_fee_usd=0):
         return decision
     if (action in SENDING_ACTIONS or extra) and confidence < MIN_CONFIDENCE:
         return ask_owner(f"Not sure enough ({confidence}%): {reason}".strip(), messages, extra)
-    return {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": []}
+    # The hub sends by itself in mode "auto" only what is sure enough (the owner's setting).
+    return {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": [],
+            "confidence": max(0, min(100, confidence))}
 
 
 def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
@@ -190,7 +200,8 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
             match = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages)
             match["held_by"] = held
         else:
-            match = {"action": "reply", "messages": messages, "reason": reason, "held_by": []}
+            match = {"action": "reply", "messages": messages, "reason": reason, "held_by": [],
+                     "confidence": _confidence(item)}
         match["message_id"] = message_id
         out.append(match)
     return out

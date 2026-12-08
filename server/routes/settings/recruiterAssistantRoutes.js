@@ -35,6 +35,7 @@ const PATCH_FIELDS = [
   'mode', 'paused', 'timezone', 'schedule', 'model', 'dailyBudgetUsd', 'scanIntervalMinutes',
   'scanChatIds', 'watchFolderId', 'scanFolderId', 'watchChatIds', 'rulesText', 'maxCpm', 'minExperienceYears',
   'maxDriverAge', 'maxPercentPay', 'maxFeeUsd', 'hourlySendCap', 'approvalMinutes', 'ownerTelegramId', 'notifyDrafts', 'contacts',
+  'autoMinConfidence',
 ];
 
 function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, worker = workerService }) {

@@ -38,6 +38,12 @@ class FinalizeChatTest(unittest.TestCase):
     def test_low_confidence_asks_the_owner(self):
         self.assertEqual(decisions.finalize_chat(answer(confidence=55))["action"], "ask_owner")
 
+    def test_the_confidence_travels_with_the_decision_for_the_hub(self):
+        # Stage 4: the hub sends by itself only what is sure enough (the owner's bar).
+        self.assertEqual(decisions.finalize_chat(answer(confidence=92))["confidence"], 92)
+        self.assertEqual(decisions.finalize_chat(answer(confidence=250))["confidence"], 100)
+        self.assertNotIn("confidence", decisions.finalize_chat(answer(confidence=55)))
+
     def test_silent_and_ask_owner_pass_through(self):
         self.assertEqual(decisions.finalize_chat(answer(action="silent", messages=[], confidence=20))["action"], "silent")
         self.assertEqual(decisions.finalize_chat(answer(action="ask_owner", messages=[]))["action"], "ask_owner")
@@ -55,6 +61,14 @@ class FinalizeScanTest(unittest.TestCase):
         self.assertEqual([m["message_id"] for m in out], [11, 12])
         self.assertEqual(out[0]["action"], "reply")
         self.assertEqual(out[1]["action"], "ask_owner")
+
+    def test_a_match_carries_its_confidence_and_none_said_is_zero(self):
+        text = json.dumps({"matches": [
+            {"message_id": 11, "reason": "fits", "messages": ["Hello"], "confidence": 88},
+            {"message_id": 12, "reason": "fits", "messages": ["Hello"]},
+        ]})
+        out = decisions.finalize_scan(text, [11, 12])
+        self.assertEqual([m["confidence"] for m in out], [88, 0])
 
     def test_not_json_raises(self):
         with self.assertRaises(decisions.ParseError):

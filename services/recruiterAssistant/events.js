@@ -14,7 +14,7 @@
 const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const approvalsStore = require('../../database/recruiterAssistant/approvals');
-const { noticeFor, needsApproval, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
+const { noticeFor, sendPlan, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
 const { safeSend } = require('../telegramHtml');
 
 const SOURCES = ['chat', 'scan', 'catch_up', 'system'];
@@ -67,6 +67,8 @@ function cleanDraft(draft) {
   if (MESSAGE_ID.test(String(draft.message_id ?? ''))) out.message_id = Number(draft.message_id);
   if (/^[1-9]\d{0,18}$/.test(String(draft.author_id ?? ''))) out.author_id = String(draft.author_id);
   if (Array.isArray(draft.held_by)) out.held_by = draft.held_by.slice(0, 10).map((h) => text(h, 120));
+  // Stage 4: how sure the model said it was (0-100); in mode 'auto' it decides whether to ask.
+  if (Number.isInteger(draft.confidence) && draft.confidence >= 0 && draft.confidence <= 100) out.confidence = draft.confidence;
   const actions = cleanActions(draft.actions);
   if (actions.length) out.actions = actions;
   return Object.keys(out).length ? out : null;
@@ -130,13 +132,21 @@ async function recordWorkerEvent(body, { telegram } = {}) {
   const event = validate(body, settings.mode);
   const { inserted, event: stored } = await eventsStore.recordEvent(event);
   if (!inserted) return { inserted: false, notified: false };
-  const message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts });
-  if (!message) return { inserted: true, notified: false };
-  // "Ask me first": the draft goes out with ✅ / ✖, and only a draft the owner
-  // was actually shown can wait for an answer (a notice that did not arrive
-  // leaves it 'recorded', which is never sent).
-  const asking = needsApproval(stored);
-  const sent = await tellOwner(telegram, settings.ownerTelegramId, message, asking ? approvalKeyboard(stored.id) : null);
+  const plan = sendPlan(stored, settings.autoMinConfidence);
+  const message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts, autoMinConfidence: settings.autoMinConfidence });
+  // "Ask me first" (and "auto" when not sure): the draft goes out with ✅ / ✖,
+  // and only a draft the owner was actually shown can wait for an answer (a
+  // notice that did not arrive leaves it 'recorded', which is never sent).
+  const asking = plan === 'ask';
+  const sent = message
+    ? await tellOwner(telegram, settings.ownerTelegramId, message, asking ? approvalKeyboard(stored.id) : null)
+    : false;
+  // Stage 4: sure enough → approved now, without ✅, whether or not the notice
+  // arrived (sending by itself is what the owner chose). The notice, when it
+  // arrived, is updated with what happened.
+  if (plan === 'auto') {
+    await approvalsStore.approveAutomatically(stored.id, settings.ownerTelegramId, Number.isInteger(sent?.message_id) ? sent.message_id : null);
+  }
   if (!sent) return { inserted: true, notified: false };
   await eventsStore.markOwnerNotified(stored.id).catch(() => {});
   if (asking && Number.isInteger(sent.message_id)) {

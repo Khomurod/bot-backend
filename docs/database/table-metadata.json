@@ -415,14 +415,14 @@
       "danger": "NEVER a CDL value: no date of birth, licence number, address or anything else read off the card. The values go to Bitrix only. tests/hiringCdlPg.test.js pins the column list."
     },
     "recruiter_assistant_settings": {
-      "purpose": "Recruiter Assistant (migration 0115): single row - mode (off/shadow/ask; auto reserved), pause, working hours, Claude model, daily dollar limit, the chats to read (since 0117 mainly two Telegram folders: scan_folder_id, watch_folder_id; telegram_info = who is logged in and the folder names; since 0119 contacts = the other people and groups it may write to), the owner's rules text, hard limits, the owner who gets the drafts, and the four credentials as ciphertext.",
+      "purpose": "Recruiter Assistant (migration 0115): single row - mode (off/shadow/ask/auto; since 0121 auto_min_confidence = how sure it must be to send by itself), pause, working hours, Claude model, daily dollar limit, the chats to read (since 0117 mainly two Telegram folders: scan_folder_id, watch_folder_id; telegram_info = who is logged in and the folder names; since 0119 contacts = the other people and groups it may write to), the owner's rules text, hard limits, the owner who gets the drafts, and the four credentials as ciphertext.",
       "status": "active",
       "service": "admin (Settings -> Recruiter Assistant, super admins only), bot (services/recruiterAssistant/worker.js reads it to start or stop the worker; /recruiter pause/resume)",
       "sourceOfTruth": "This table. The worker reads it through /api/internal/recruiter-assistant/settings, never directly.",
       "danger": "The *_encrypted columns open the owner's whole Telegram account and the Anthropic key: encrypted only under INTEGRATION_SECRET_KEY, never returned, logged or audited. CHECKs refuse any mode but off without a reached owner and all four credentials."
     },
     "recruiter_assistant_events": {
-      "purpose": "One row per Recruiter Assistant decision (or skip): the chat, what it would send, why, the model and its cost. The day's spend is the sum of cost_usd. Since migration 0116 also its status on the way to Telegram (recorded, awaiting the owner's answer, approved, sending, sent, failed, rejected, expired, stale) and the owner's notice it was shown in; since 0120 sent_message_ids, the messages it put in Telegram, so they are never learned from as the owner's own answers.",
+      "purpose": "One row per Recruiter Assistant decision (or skip): the chat, what it would send, why, the model and its cost. The day's spend is the sum of cost_usd. Since migration 0116 also its status on the way to Telegram (recorded, awaiting the owner's answer, approved, sending, sent, failed, rejected, expired, stale) and the owner's notice it was shown in; since 0120 sent_message_ids, the messages it put in Telegram, so they are never learned from as the owner's own answers; since 0121 auto_approved, sent in mode Auto without the owner's ✅.",
       "status": "active",
       "service": "bot (POST /api/internal/recruiter-assistant/events writes; dataRetention deletes after 90 days), admin (the latest decisions)",
       "sourceOfTruth": "The worker's reports, checked and clipped by services/recruiterAssistant/events.js; event_key makes a retried report a no-op.",

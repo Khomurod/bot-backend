@@ -152,8 +152,9 @@ class Pipeline:
         return decision
 
     def active(self):
-        # "ask" decides exactly like "shadow"; the hub asks the owner, outbox.py sends.
-        return self.settings.get("mode") in ("shadow", "ask") and not self.settings.get("paused")
+        # "ask" and "auto" decide exactly like "shadow"; the hub decides whether to ask
+        # the owner (always in "ask", when not sure enough in "auto"), outbox.py sends.
+        return self.settings.get("mode") in ("shadow", "ask", "auto") and not self.settings.get("paused")
 
     def open_now(self):
         return self.active() and schedule.is_open(self.clock(), self.settings.get("schedule"), self.settings.get("timezone"))
@@ -188,7 +189,7 @@ class Pipeline:
             "outcome": outcome,
             "action": (decision or {}).get("action"),
             "draft": {k: v for k, v in (decision or {}).items()
-                      if k in ("messages", "actions", "message_id", "author_id", "held_by") and v} or None,
+                      if k in ("messages", "actions", "message_id", "author_id", "held_by", "confidence") and v} or None,
             "reason": (decision or {}).get("reason"),
             "model": (answer or {}).get("model"),
             "inputTokens": usage.get("input_tokens", 0),
