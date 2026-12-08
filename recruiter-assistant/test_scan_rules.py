@@ -23,8 +23,8 @@ def pick(message_id=12, **kw):
 
 class FinalizeScanTest(unittest.TestCase):
     def test_a_red_flag_stops_a_pick_whatever_its_confidence(self):
-        out = decisions.finalize_scan(json.dumps({"matches": [pick(red_flags=["wants a truck we do not have"], confidence=95)]}), [12])
-        self.assertEqual(out[0]["stopped"], ["wants a truck we do not have"])
+        out = decisions.finalize_scan(json.dumps({"matches": [pick(red_flags=["bad record admitted"], confidence=95)]}), [12])
+        self.assertEqual(out[0]["stopped"], ["bad record admitted"])
 
     def test_what_the_rules_do_not_cover_is_held_for_the_owner_even_under_the_bar(self):
         out = decisions.finalize_scan(json.dumps({"matches": [pick(outside_rules=["SOME STATUS"], confidence=60)]}), [12])

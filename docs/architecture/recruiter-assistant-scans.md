@@ -5,7 +5,6 @@ owner's review of the scan picks of 8 December 2026.
 
 ## What went wrong that day
 
-- A driver who wanted a truck the company does not have was offered at 55-60%.
 - A post that replied to the same recruiter's earlier message about the driver
   (where the recruiter admitted a bad record) was offered at 30%: only the
   reply was read.
@@ -16,7 +15,7 @@ owner's review of the scan picks of 8 December 2026.
 - One chat brought the owner eight near-identical "Needs you" notices in seven
   minutes.
 
-The owner's hiring rules themselves (trucks, pay, what counts as a red flag)
+The owner's hiring rules themselves (pay, what counts as a red flag)
 stay in the rules text on the settings page: this repository is public.
 
 ## Judging a post (`recruiter-assistant/decisions.py`, `scanning.py`, `prompts.py`)
@@ -26,7 +25,9 @@ stay in the rules text on the settings page: this repository is public.
   20, by id) and puts each inside its post as `<replied_to>`. If they cannot be
   read, the posts are still judged, without them.
 - **`red_flags`:** for every pick the model lists each stop or red flag the
-  owner's rules name that it sees in the post or the message it replies to. A
+  owner's rules name that it sees in the post or the message it replies to;
+  a wish the rules leave to a talk is not one (the owner, 8 December 2026: a
+  driver who asks for a certain truck is talked to, not skipped). A
   pick with any is never offered, whatever its confidence; the scan's summary
   says "N stopped by a red flag (#id: flag)".
 - **A missing detail is not a doubt.** The model is told that a detail the post

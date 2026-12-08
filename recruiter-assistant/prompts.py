@@ -62,8 +62,9 @@ How to judge a post:
   message about the same driver): read the two together, as one offer.
 - Do not pick a post that goes against a rule.
 - "red_flags": every stop or red flag the owner's rules name that you see in the post or in the
-  message it replies to (for example a demand the company cannot meet, or a bad record the recruiter
-  admits). It is normally empty, because such a post is not picked: the program drops any pick with one.
+  message it replies to (for example a bad record the recruiter admits). Only what the rules call a
+  stop: a wish the rules leave to a talk is not one. It is normally empty, because such a post is not
+  picked: the program drops any pick with one.
 - A detail the post leaves out (for example the driver's age) is no reason to skip it and no reason
   to lower your confidence: when everything the post says fits the rules and nothing is a red flag,
   pick it. The detail is checked later, the way the owner's rules say.

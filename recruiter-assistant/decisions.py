@@ -236,8 +236,8 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
                 match["unsure"] = True
         flags = [f[:100] for f in _strings(item.get("red_flags"))[:MAX_FLAGS]]
         if flags:
-            # A stop in the post or in the message it replies to (8 December 2026: a truck the company
-            # does not have; a bad record in the replied message): never offered, whatever the confidence.
+            # A stop in the post or in the message it replies to (8 December 2026: a bad record admitted
+            # in the replied message): never offered, whatever the confidence.
             match["stopped"] = flags
         driver = str(item.get("driver") or "").strip()[:90]
         if driver:
