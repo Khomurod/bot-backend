@@ -113,6 +113,30 @@ async def run(conf):
     return stopped["code"]
 
 
+async def probe(conf):
+    """`--probe`: log in once, tell the hub who is logged in and which folders exist, and stop.
+
+    The settings page runs it when the login is saved and on "Refresh", so the
+    folders can be chosen by name before the assistant is switched on.
+    """
+    from telegram_io import LoginInvalid, TelegramReader
+
+    hub = Hub(conf.hub_url, conf.token)
+    reader = TelegramReader(conf.api_id, conf.api_hash, conf.session)
+    try:
+        await reader.start()
+    except LoginInvalid:
+        await report_fatal(hub, "login", "The Telegram login of the Recruiter Assistant does not work. "
+                           "Make a new one with the login helper and save it on the settings page.")
+        return EXIT_CONFIG
+    try:
+        await Pipeline(reader, None, hub, log=log).report_telegram(await reader.folders())
+        log("[RA] probe: folders reported")
+    finally:
+        await reader.stop()
+    return 0
+
+
 def main():
     try:
         conf = cfg.load()
@@ -120,6 +144,8 @@ def main():
         log(f"[RA] configuration problem: {err}")
         return EXIT_CONFIG
     try:
+        if "--probe" in sys.argv[1:]:
+            return asyncio.run(probe(conf))
         return asyncio.run(run(conf))
     except KeyboardInterrupt:
         return 0

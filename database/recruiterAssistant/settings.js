@@ -94,6 +94,7 @@ function shape(row) {
     scanIntervalMinutes: row?.scan_interval_minutes ?? 30,
     scanChatIds: (row?.scan_chat_ids || []).map(String),
     watchFolderId: row?.watch_folder_id ?? null,
+    scanFolderId: row?.scan_folder_id ?? null,
     watchChatIds: (row?.watch_chat_ids || []).map(String),
     rulesText: row?.rules_text || '',
     maxCpm: row?.max_cpm ?? 85,
@@ -103,6 +104,8 @@ function shape(row) {
     maxFeeUsd: row?.max_fee_usd ?? 0,
     hourlySendCap: row?.hourly_send_cap ?? 20,
     approvalMinutes: row?.approval_minutes ?? 120,
+    telegramInfo: row?.telegram_info || null,
+    telegramInfoAt: row?.telegram_info_at || null,
     ownerTelegramId: row?.owner_telegram_id ? String(row.owner_telegram_id) : null,
     ownerVerifiedAt: row?.owner_verified_at || null,
     notifyDrafts: row ? Boolean(row.notify_drafts) : true,
@@ -155,6 +158,7 @@ async function updateSettings(patch = {}, adminId = null) {
             max_cpm = $12, min_experience_years = $13, max_driver_age = $14,
             owner_telegram_id = $15::bigint, owner_verified_at = $16, notify_drafts = $17,
             max_percent_pay = $19, max_fee_usd = $20, hourly_send_cap = $21, approval_minutes = $22,
+            scan_folder_id = $23,
             updated_at = NOW(), updated_by = $18
       WHERE id = 1
       RETURNING *`,
@@ -165,7 +169,27 @@ async function updateSettings(patch = {}, adminId = null) {
       next.maxCpm, next.minExperienceYears, next.maxDriverAge,
       next.ownerTelegramId, next.ownerVerifiedAt, next.notifyDrafts, adminId,
       next.maxPercentPay, next.maxFeeUsd, next.hourlySendCap, next.approvalMinutes,
+      next.scanFolderId,
     ],
+  );
+  invalidateCache();
+  return shape(rows[0] || null);
+}
+
+/**
+ * What the worker saw of the owner's Telegram (who is logged in, the folders).
+ * The logged-in account becomes the owner when none is saved yet; it still has
+ * to be reached by the test message before anything runs.
+ */
+async function saveTelegramInfo(info) {
+  const meId = info?.me?.id ? String(info.me.id) : null;
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_settings
+        SET telegram_info = $1::jsonb, telegram_info_at = NOW(),
+            owner_telegram_id = COALESCE(owner_telegram_id, $2::bigint)
+      WHERE id = 1
+      RETURNING *`,
+    [JSON.stringify(info), meId],
   );
   invalidateCache();
   return shape(rows[0] || null);
@@ -306,6 +330,7 @@ module.exports = {
   getSettings,
   updateSettings,
   setPaused,
+  saveTelegramInfo,
   markOwnerVerified,
   saveCredentials,
   clearCredentials,

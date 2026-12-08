@@ -30,7 +30,7 @@ const TEST_TEXT = '✅ The Recruiter Assistant will write to you here: what it w
   + 'what needs your decision, and when it stops. Send /recruiter to see its status.';
 const PATCH_FIELDS = [
   'mode', 'paused', 'timezone', 'schedule', 'model', 'dailyBudgetUsd', 'scanIntervalMinutes',
-  'scanChatIds', 'watchFolderId', 'watchChatIds', 'rulesText', 'maxCpm', 'minExperienceYears',
+  'scanChatIds', 'watchFolderId', 'scanFolderId', 'watchChatIds', 'rulesText', 'maxCpm', 'minExperienceYears',
   'maxDriverAge', 'maxPercentPay', 'maxFeeUsd', 'hourlySendCap', 'approvalMinutes', 'ownerTelegramId', 'notifyDrafts',
 ];
 
@@ -90,6 +90,8 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
         anthropicKey: body.anthropicKey,
       }, req.admin?.id ?? null);
       await worker.reconcileRecruiterAssistant('settings');
+      // Read who is logged in and the folders now, so they can be chosen by name.
+      await worker.probeTelegram();
       return res.json(await view());
     } catch (err) {
       return settingsError(res, err, 'Failed to save the credentials');
@@ -103,6 +105,17 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
       return res.json(await view());
     } catch (err) {
       return settingsError(res, err, 'Failed to remove the credentials');
+    }
+  });
+
+  /** Read the owner's Telegram folders again (a one-shot login, or the running worker is asked). */
+  router.post(`${BASE}/refresh-telegram`, ...guard, async (req, res) => {
+    try {
+      const outcome = await worker.probeTelegram();
+      if (outcome === 'no-credentials') return res.status(400).json({ error: 'Save the Telegram login first.' });
+      return res.json({ outcome, ...(await view()) });
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to read the Telegram folders', ...LOG });
     }
   });
 

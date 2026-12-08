@@ -73,5 +73,8 @@ class Hub:
         # Safe to retry: only a draft still being sent moves.
         return await self._request("POST", f"/events/{int(event_id)}/result", {"outcome": outcome, "error": error}, attempts=3)
 
+    async def telegram_info(self, info):
+        return await self._request("POST", "/telegram-info", info)
+
     async def heartbeat(self, status):
         return await self._request("POST", "/heartbeat", status)

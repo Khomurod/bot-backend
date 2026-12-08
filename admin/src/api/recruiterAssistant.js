@@ -40,3 +40,8 @@ export function clearRecruiterAssistantCredentials() {
 export function sendRecruiterAssistantTestMessage() {
   return call(`${BASE}/test-message`, { method: 'POST', headers: getHeaders() });
 }
+
+/** Read the owner's Telegram folders again (the list on card 4). */
+export function refreshRecruiterAssistantTelegram() {
+  return call(`${BASE}/refresh-telegram`, { method: 'POST', headers: getHeaders() });
+}

@@ -35,6 +35,9 @@ const fakeWorker = {
   noteWorkerHeartbeat: () => {},
   workerStatus: () => ({ running: false }),
   reconcileRecruiterAssistant: async (reason) => { reconciled.push(reason); },
+  probeTelegram: async () => { reconciled.push('probe'); return 'started'; },
+  refreshRequested: () => false,
+  noteTelegramInfo: () => {},
 };
 const told = [];
 const telegram = { sendMessage: async (...args) => { told.push(args); return { message_id: 1 }; } };
@@ -153,7 +156,7 @@ test('credentials go in and never come out; every save reconciles the worker', a
       for (const value of Object.values(CREDS)) assert.ok(!text.includes(value));
     }
     assert.equal(read.body.settings.credentials.anthropicKeyLast4, 'wxyz');
-    assert.deepEqual(reconciled, ['settings']);
+    assert.deepEqual(reconciled, ['settings', 'probe'], 'a saved login is read at once for its folders');
     const refused = await call('PUT', '/s/recruiter-assistant', { mode: 'shadow' });
     assert.equal(refused.status, 400);
     assert.match(refused.body.error, /Before switching on/);
@@ -168,5 +171,29 @@ test('nothing is sent before an owner is saved, and the test message proves the 
     assert.equal(ok.body.ok, true);
     assert.ok(ok.body.settings.ownerVerifiedAt);
     assert.equal(told[0][0], '777');
+  });
+});
+
+test('the worker reports who is logged in and the folders; the owner is taken from the login', async () => {
+  await withServer(async (call) => {
+    const bad = await call('POST', '/internal/telegram-info', { me: { id: 'x' }, folders: 'all' }, asWorker);
+    assert.equal(bad.status, 400);
+    const ok = await call('POST', '/internal/telegram-info', {
+      me: { id: '777', name: 'Owner', username: 'owner_u' },
+      folders: [{ id: 5, title: '3rd parties', groups: 6, people: 95 }, { id: 9, title: 'Driver offers', groups: 2, people: 0 }, { id: 0 }],
+    }, asWorker);
+    assert.equal(ok.status, 200);
+    const page = await call('GET', '/s/recruiter-assistant');
+    assert.deepEqual(page.body.settings.telegramInfo.folders.map((f) => f.title), ['3rd parties', 'Driver offers']);
+    assert.equal(page.body.settings.ownerTelegramId, '777');
+    assert.equal(page.body.settings.ownerVerifiedAt, null, 'still has to be reached by the test message');
+  });
+});
+
+test('Refresh reads the folders again', async () => {
+  await withServer(async (call) => {
+    const res = await call('POST', '/s/recruiter-assistant/refresh-telegram');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.outcome, 'started');
   });
 });

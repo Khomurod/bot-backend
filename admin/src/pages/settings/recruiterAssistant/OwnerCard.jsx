@@ -9,8 +9,10 @@ export default function OwnerCard({ settings, busy, save, onTest }) {
   const valid = /^[1-9]\d{0,18}$/.test(typed);
   const unsaved = typed !== (settings.ownerTelegramId || "");
   const reached = Boolean(settings.ownerTelegramId && settings.ownerVerifiedAt);
-  let note = "Not saved yet.";
+  const me = settings.telegramInfo?.me;
+  let note = me ? "Filled in from your Telegram login." : "Not saved yet.";
   if (reached) note = `Reached ${new Date(settings.ownerVerifiedAt).toLocaleString()}.`;
+  else if (me && String(me.id) === String(settings.ownerTelegramId)) note = "Filled in from your Telegram login: send the test message.";
   else if (settings.ownerTelegramId) note = "Not reached yet: send the test message.";
 
   return (

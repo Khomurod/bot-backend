@@ -15,7 +15,7 @@ function defaultRow() {
     id: 1, mode: 'off', paused: false, timezone: 'America/Chicago',
     schedule: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, day])),
     model: 'claude-sonnet-5-5', daily_budget_usd: '5.00', scan_interval_minutes: 30, scan_chat_ids: [],
-    watch_folder_id: null, watch_chat_ids: [], rules_text: '', max_cpm: 85, min_experience_years: '2.0',
+    watch_folder_id: null, scan_folder_id: null, telegram_info: null, telegram_info_at: null, watch_chat_ids: [], rules_text: '', max_cpm: 85, min_experience_years: '2.0',
     max_driver_age: 60, max_percent_pay: 30, max_fee_usd: 0, hourly_send_cap: 20, approval_minutes: 120,
     owner_telegram_id: null, owner_verified_at: null, notify_drafts: true,
     tg_api_id_encrypted: null, tg_api_hash_encrypted: null, tg_session_encrypted: null,
@@ -40,8 +40,10 @@ function splitTopLevel(text) {
   return out;
 }
 
-function valueOf(expr, values) {
+function valueOf(expr, values, row = {}) {
   const e = expr.trim();
+  const coalesce = /^COALESCE\((\w+),\s*(.+)\)$/i.exec(e);
+  if (coalesce) return row[coalesce[1]] ?? valueOf(coalesce[2], values, row);
   const param = /^\$(\d+)(?:::[a-z\[\]]+)?$/i.exec(e);
   if (param) return values[Number(param[1]) - 1];
   if (/^NULL$/i.test(e)) return null;
@@ -71,9 +73,10 @@ function createFakePool() {
       const next = { ...db.row };
       for (const part of splitTopLevel(update[1])) {
         const [col, ...rest] = part.split('=');
-        const value = valueOf(rest.join('='), values);
+        const value = valueOf(rest.join('='), values, db.row);
         // jsonb comes back from Postgres as an object, not the text that was sent.
-        next[col.trim()] = col.trim() === 'schedule' && typeof value === 'string' ? JSON.parse(value) : value;
+        const jsonb = ['schedule', 'telegram_info'].includes(col.trim());
+        next[col.trim()] = jsonb && typeof value === 'string' ? JSON.parse(value) : value;
       }
       checkRow(next);
       db.row = next;

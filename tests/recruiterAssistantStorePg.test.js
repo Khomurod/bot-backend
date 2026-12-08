@@ -80,3 +80,20 @@ test('cursors only move forward', { skip: skipWithoutPg() }, async (t) => {
   assert.equal(await cursors.advanceCursor('-1009999999999', '12'), '40');
   assert.deepEqual(await cursors.getCursors(), { '-1009999999999': '40' });
 });
+
+test('migration 0117: the folders the worker saw are kept, and the login fills an empty owner only',
+  { skip: skipWithoutPg() }, async (t) => {
+    const { h, settings } = await setup(t);
+    await h.query(fs.readFileSync(
+      path.join(__dirname, '..', 'database', 'migrations', '0117_recruiter_assistant_folders.sql'), 'utf8',
+    ));
+    const info = { me: { id: '777', name: 'Owner', username: null }, folders: [{ id: 9, title: 'Driver offers', groups: 2, people: 0 }] };
+    const saved = await settings.saveTelegramInfo(info);
+    assert.equal(saved.ownerTelegramId, '777');
+    assert.deepEqual(saved.telegramInfo.folders[0], info.folders[0]);
+    await settings.updateSettings({ ownerTelegramId: '888', scanFolderId: 9 });
+    const again = await settings.saveTelegramInfo(info);
+    assert.equal(again.ownerTelegramId, '888', 'a saved owner is never replaced by the login');
+    assert.equal(again.scanFolderId, 9);
+    await assert.rejects(h.query('UPDATE recruiter_assistant_settings SET scan_folder_id = 0'), /check constraint/);
+  });
