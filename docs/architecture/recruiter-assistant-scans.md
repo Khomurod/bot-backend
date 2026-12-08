@@ -50,6 +50,14 @@ stay in the rules text on the settings page: this repository is public.
   there is one, the pick is recorded as `silent` with `repeat_of` and the reason
   "Already offered: the same driver as post #… in …": nothing is sent and the
   owner is not told. A pick folded that way never counts as the first.
+- **Right before an opening goes out** (`outbox.py`, 8 December 2026: two
+  drafts for one post, recorded before the check above existed, were both
+  approved and both sent), the worker reads the group post and the owner's
+  chat with its author. If the owner sent the same post's words there in the
+  last 24 hours (a second ✅, an older draft, or the owner by hand), nothing is
+  sent and the draft is reported failed: "not sent twice: this post is already
+  in your chat with the recruiter (#id, time)". If either cannot be read, the
+  opening goes as approved (the hub's check above still stands).
 
 ## One "Needs you" per chat in 15 minutes
 
@@ -62,5 +70,5 @@ stay in the rules text on the settings page: this repository is public.
 
 ## Tests
 
-`recruiter-assistant/test_scan_rules.py`, `tests/recruiterAssistantRepeats.test.js`,
+`recruiter-assistant/test_scan_rules.py`, `recruiter-assistant/test_opener_once.py`, `tests/recruiterAssistantRepeats.test.js`,
 `tests/recruiterAssistantRepeatsPg.test.js`.

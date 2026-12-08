@@ -9,7 +9,10 @@ owner's hourly cap):
   If the owner answered meanwhile, or the recruiter wrote again, it is
   reported `stale` and nothing is sent: the next message gets a fresh draft.
 - An opening message to a post's author (from a group scan) is sent as
-  approved: the first message, the forwarded post, the rest.
+  approved: the first message, the forwarded post, the rest. Unless the owner's
+  chat with that author already has the same post from the owner in the last
+  day (8 December 2026: one post in two groups, both drafts approved, the same
+  opening sent twice): then it is reported failed, with why, and nothing is sent.
 - Stage C: then the draft's other actions, in order (send to another chat,
   forward messages), each recipient resolved and checked against the chats the
   owner allowed (`allowed_ids`) right before it is used.
@@ -23,10 +26,14 @@ owner's hourly cap):
   counts as posted and is never sent twice; nothing is retried by itself.
 """
 import re
+from datetime import datetime, timedelta, timezone
 
+import scanning
 from sender import SendError
 
 SPACES = re.compile(r"\s+")
+OPENED_WITHIN = timedelta(hours=24)
+OPENED_HISTORY = 40
 
 
 def _same(a, b):
@@ -38,8 +45,10 @@ class NotAllowed(Exception):
 
 
 class Outbox:
-    def __init__(self, reader, sender, hub, log=print, allowed_ids=lambda: set(), on_opened=None):
+    def __init__(self, reader, sender, hub, log=print, allowed_ids=lambda: set(), on_opened=None,
+                 clock=lambda: datetime.now(timezone.utc)):
         self.reader = reader
+        self.clock = clock
         self.sender = sender
         self.hub = hub
         self.log = log
@@ -75,6 +84,9 @@ class Outbox:
         step = "the reply"
         try:
             if draft.get("message_id"):
+                already = await self._already_opened(int(item["chatId"]), int(draft["message_id"]), draft.get("author_id"))
+                if already:
+                    return "failed", already
                 ids = await self.sender.opener(int(item["chatId"]), int(draft["message_id"]), messages)
                 if draft.get("author_id"):
                     self._note(sent, draft["author_id"], ids)
@@ -136,6 +148,31 @@ class Outbox:
                 if not await self._find(to, post["tag"]):
                     return "failed", f"the post is in HIRING, but the tag was not added ({type(err).__name__}): add it yourself"
         return "sent", None
+
+    async def _already_opened(self, group_id, post_id, author_id):
+        """Why this opening would repeat one already in the author's chat, or None.
+
+        The post's words (scanning.post_key) are looked for among the owner's messages in that chat
+        from the last day: a second ✅, an older draft, or the owner by hand. Not being able to read
+        is not a reason to stop: the hub already refuses a second draft for the same post or driver.
+        """
+        if not author_id or self.reader is None:
+            return None
+        try:
+            found = await self.reader.by_ids(group_id, [post_id])
+            key = scanning.post_key(found[0].text) if found and found[0] is not None else None
+            if not key:
+                return None
+            history = await self.reader.history(int(author_id), OPENED_HISTORY)
+        except Exception as err:  # noqa: BLE001 - see above
+            self.log(f"[RA] could not check the chat with {author_id} before opening: {type(err).__name__}")
+            return None
+        since = self.clock() - OPENED_WITHIN
+        for m in reversed(history):
+            if m.from_owner and m.date and m.date >= since and scanning.post_key(m.text) == key:
+                stamp = m.date.strftime("%H:%M UTC")
+                return f"not sent twice: this post is already in your chat with the recruiter (#{m.id}, {stamp})"
+        return None
 
     async def _find(self, chat_id, text):
         """The id of the owner's message with this text among the chat's newest ones, or None."""
