@@ -25,7 +25,9 @@ import asyncio
 import uuid
 from collections import Counter
 
+import catchup
 import decisions
+import phones
 import prefilter
 import pricing
 import prompts
@@ -54,6 +56,7 @@ class Pipeline:
         self.last_scan = {}
         self.last_event_at = None
         self.retry_chats = set()
+        self.opened_now = set()
         self._locks = {}
         self.asker = Asker(brain, lambda: self.settings, self.charge, self.budget_ok)
 
@@ -92,18 +95,51 @@ class Pipeline:
             self.log(f"[RA] could not report the folders: {type(err).__name__}")
 
     async def start_new_chats(self):
-        """Give every chat it reads a cursor at its newest message, before anything arrives.
+        """Give every chat it reads a cursor before anything arrives (catchup.py).
 
         Otherwise the first message of a chat just added to the folder would be
-        taken for history and never answered.
+        taken for history and never answered. A conversation chat starts after
+        what still waits for the owner from the last two hours, which is then
+        answered; a group to scan starts at its newest post.
         """
-        for chat_id in sorted(self.watched_ids() | set(self.scan_ids())):
+        watched = self.watched_ids()
+        for chat_id in sorted(watched | set(self.scan_ids())):
             if str(chat_id) in self.cursors:
                 continue
             try:
-                await self._advance(chat_id, await self.reader.newest_id(chat_id))
+                if chat_id in watched and await self._start(chat_id):
+                    self.retry_chats.add(chat_id)
+                elif chat_id not in watched:
+                    await self._advance(chat_id, await self.reader.newest_id(chat_id))
             except Exception as err:  # noqa: BLE001 - one unreadable chat must not stop the rest
                 self.log(f"[RA] could not start chat {chat_id}: {type(err).__name__}")
+
+    async def _start(self, chat_id):
+        """Set a new conversation chat's cursor. @returns whether recent messages wait for an answer."""
+        history = await self.reader.history(chat_id, HISTORY)
+        if not history:
+            return False
+        cursor, waiting = catchup.start_point(history, self.clock())
+        if cursor:
+            await self.hub.advance_cursor(chat_id, cursor)
+        # 0 = before the chat's first message (kept here only: the hub keeps real message ids).
+        self.cursors[str(chat_id)] = int(cursor)
+        return waiting
+
+    def opened_ids(self):
+        """The private chats it opened itself (migration 0124), read like the folder."""
+        ids = set(self.opened_now)
+        for x in self.settings.get("openedChatIds") or []:
+            try:
+                ids.add(int(x))
+            except (TypeError, ValueError):
+                pass
+        return ids
+
+    async def note_opened(self, chat_id, last_sent_id):
+        """An opening message just went out: read the chat from now on, starting after it."""
+        self.opened_now.add(int(chat_id))
+        await self._advance(int(chat_id), int(last_sent_id or 0))
 
     def scan_ids(self):
         extra = {int(x) for x in self.settings.get("scanChatIds") or []}
@@ -111,7 +147,7 @@ class Pipeline:
 
     def watched_ids(self):
         extra = {int(x) for x in self.settings.get("watchChatIds") or []}
-        return (self.folder_ids | extra) - set(self.scan_ids())
+        return (self.folder_ids | extra | self.opened_ids()) - set(self.scan_ids())
 
     def contact_ids(self):
         ids = set()
@@ -252,8 +288,7 @@ class Pipeline:
         if not self.open_now():
             return
         key = str(chat_id)
-        if key not in self.cursors:
-            await self._advance(chat_id, await self.reader.newest_id(chat_id))
+        if key not in self.cursors and not await self._start(chat_id):
             return
         # One read serves both: the last messages for the model, and which are new.
         history = await self.reader.history(chat_id, HISTORY)
@@ -281,6 +316,9 @@ class Pipeline:
             self.retry_chats.add(chat_id)
             self.log(f"[RA] chat {chat_id} postponed: {answer['problem']}")
             return
+        theirs = next((m for m in reversed(new) if not m.from_owner), newest)
+        decision = await phones.attach(decision, reader=self.reader, settings=self.settings,
+                                       recruiter_id=theirs.sender_id, username=theirs.sender_username)
         await self._record(source, chat_id, info, [m.id for m in new], "decided", {**decision, **extra}, answer, cost)
         await self._advance(chat_id, newest.id)
 
@@ -342,13 +380,16 @@ class Pipeline:
             # The model could not be reached: nothing was paid, so try again next time.
             self.log(f"[RA] scan of {chat_id} postponed: {answer['problem']}")
             return
-        matches, problem = result
+        found, problem = result
+        matches = [m for m in found if not m.get("unsure")]
         by_id = {p.id: p for p in kept}
         for match in matches:
             post = by_id[match["message_id"]]
             match["author_id"] = str(post.sender_id) if post.sender_id else None
             await self._record(source, chat_id, info, [post.id], "decided", match)
         summary += f"; {len(kept)} read by the model, {len(matches)} picked"
+        if len(found) > len(matches):
+            summary += f", {len(found) - len(matches)} not offered (under {decisions.MIN_CONFIDENCE}% sure)"
         if problem:
             summary += f" ({problem})"
         await self._record(source, chat_id, info, [p.id for p in kept], "decided",
@@ -378,6 +419,8 @@ class Pipeline:
         self.was_open = now_open
         if not now_open:
             return
+        # A chat that became one it reads since the last folder pass (one it opened): start it now.
+        self.retry_chats |= {c for c in self.watched_ids() if str(c) not in self.cursors}
         for chat_id in sorted(self.retry_chats):
             self.retry_chats.discard(chat_id)
             await self._safely(self.handle_chat(chat_id, "chat"), chat_id)

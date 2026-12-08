@@ -36,11 +36,12 @@ see the owner's private chats. So the feature logs in as the owner's account
 | 4 | `auto` | Sends by itself what the model is at least `auto_min_confidence`% sure of (default 85), within the hard limits below; everything else waits for ✅ as in `ask` (below). |
 
 Only `recruiter-assistant/sender.py`
-can write to Telegram, and only four things: send a text message (also as a
+can write to Telegram, and only five things: send a text message (also as a
 reply to one message), forward messages, send an album of photos or files that
 are already in Telegram (by reference, never downloaded; the owner's HIRING
-command), mark a chat unread. Nothing in the worker can edit, delete,
-pin or read-acknowledge a message, and only the outbox calls the sender
+command), mark a chat unread, and one edit: a driver's phone added as one line
+to the owner's own HIRING card (below). Nothing in the worker can delete, pin
+or read-acknowledge a message or edit anything else, and only the outbox calls the sender
 (`recruiter-assistant/test_read_only.py` scans the source for all of it).
 
 ## The shape: hands in Python, settings and records in the hub
@@ -125,10 +126,22 @@ The other rules:
 - **Every `scan_interval_minutes`:** the groups of the scan folder and
   `scan_chat_ids`, from the cursor onwards.
 - **First sight of a chat sets its cursor to the newest message**, so turning
-  the feature on never answers history. Every chat it reads is given its
-  cursor when the worker starts and on each folder refresh (every ten
-  minutes), so the first message in a chat just added to the folder is new,
-  not history.
+  the feature on never answers history, **except what still waits for the
+  owner from the last two hours** (`recruiter-assistant/catchup.py`, owner
+  8 December 2026): the other side's messages after the owner's last one, sent
+  within two hours, are answered as new. Every chat it reads is given its
+  cursor when the worker starts, on each folder refresh (every ten minutes),
+  and on the next tick for a chat it opened itself, so a chat added to the
+  folder by hand is answered, not skipped.
+- **Chats it opened itself are read like the folder** (migration 0124): when an
+  opening message to a post's author goes out, the worker reads that private
+  chat at once (starting after its own last message), and the hub keeps it in
+  `recruiter_assistant_opened_chats`, so it is read for 30 days after the last
+  opening, across restarts. The owner's Telegram folders are never edited.
+  The page shows how many there are. (Until 8 December 2026 their replies were
+  never read.)
+- **A scan offers only picks it is sure of:** a post the model picked with less
+  than 70% confidence is counted in the scan's summary and not offered.
 - **Schedule** (owner: every day 06:00-21:00 Central by default). Outside the
   window nothing is decided and no cursor moves. When the window opens, the
   worker reads every watched chat from its cursor and handles what came in
@@ -427,3 +440,26 @@ take this CDL from this chat and send it to hiring; very carefully".
   by itself, so no post goes out twice.
 - **Audit:** the event row (source `command`) keeps the command, the post as
   previewed, the owner's press and what happened; never a picture.
+
+## Adding a phone to a HIRING card (8 December 2026)
+
+The owner: "when the recruiter sends the driver's phone number later, edit the
+driver's card in hiring and add the number".
+
+- The model says only "this is the phone of driver X" (`driver_phone` in the
+  chat answer). Code does the rest (`recruiter-assistant/phones.py`):
+  - the number must be a US number and is written "(586) 218-9780";
+  - the card is the owner's own post in the HIRING chat set on the page, in
+    the card shape, whose "3rd party's referral" link points to this
+    recruiter, with no phone yet; several such cards are told apart by the
+    driver's name;
+  - none, or still several, or no HIRING chat set: the owner is asked instead,
+    with the number.
+- It is an action like any other: in Auto it is done by itself when the
+  decision is sure enough, otherwise it waits for ✅; the notice says
+  "add the phone ... to the HIRING card #id (NAME)". The hub accepts it only
+  for the HIRING chat on the page and only in that form.
+- At sending, the card is read again: not the owner's, not a card, a phone
+  already there, or changed: nothing is edited and the owner is told. The
+  only change is one line after the driver's name; no other text moves.
+  Whether the Bitrix step reads the edited card again is not covered here.

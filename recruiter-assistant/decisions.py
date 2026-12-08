@@ -9,6 +9,7 @@ answers, exactly as happens today.
 import json
 
 import guards
+import phones
 
 ACTIONS = ("reply", "post_hiring", "ask_owner", "silent")
 SENDING_ACTIONS = ("reply", "post_hiring")
@@ -42,8 +43,15 @@ CHAT_SCHEMA = {
         "actions": {"type": "array", "items": EXTRA_ACTION_SCHEMA},
         "reason": {"type": "string"},
         "confidence": {"type": "integer"},
+        # The driver's phone, when the recruiter sends it after the driver was posted to HIRING (phones.py).
+        "driver_phone": {
+            "type": "object",
+            "properties": {"phone": {"type": "string"}, "driver": {"type": "string"}},
+            "required": ["phone", "driver"],
+            "additionalProperties": False,
+        },
     },
-    "required": ["action", "messages", "actions", "reason", "confidence"],
+    "required": ["action", "messages", "actions", "reason", "confidence", "driver_phone"],
     "additionalProperties": False,
 }
 
@@ -168,8 +176,14 @@ def finalize_chat(text, max_cpm=85, max_fee_usd=0):
     if (action in SENDING_ACTIONS or extra) and confidence < MIN_CONFIDENCE:
         return ask_owner(f"Not sure enough ({confidence}%): {reason}".strip(), messages, extra)
     # The hub sends by itself in mode "auto" only what is sure enough (the owner's setting).
-    return {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": [],
-            "confidence": max(0, min(100, confidence))}
+    decision = {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": [],
+                "confidence": max(0, min(100, confidence))}
+    raw = data.get("driver_phone") if isinstance(data.get("driver_phone"), dict) else {}
+    if str(raw.get("phone") or "").strip():
+        # pipeline.py turns it into an edit of that driver's HIRING card (phones.attach); None = not a US number.
+        decision["driver_phone"] = {"phone": phones.normalize(raw.get("phone")),
+                                    "driver": str(raw.get("driver") or "").strip()[:90]}
+    return decision
 
 
 def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
@@ -202,6 +216,10 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
         else:
             match = {"action": "reply", "messages": messages, "reason": reason, "held_by": [],
                      "confidence": _confidence(item)}
+            # Not offered to the owner (8 December 2026: openings at 30% and 55% were offered):
+            # under MIN_CONFIDENCE a post is counted, not written to.
+            if match["confidence"] < MIN_CONFIDENCE:
+                match["unsure"] = True
         match["message_id"] = message_id
         out.append(match)
     return out

@@ -21,6 +21,7 @@ const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const { noticeFor, withStatus } = require('../../lib/recruiterAssistant/messages');
 const { isOwner } = require('./ownerControl');
 const learning = require('./learning');
+const openedChats = require('../../database/recruiterAssistant/openedChats');
 
 const CALLBACK_PATTERN = /^rasd:(\d{1,18}):([yn])$/;
 const MAX_CLAIM = 3;
@@ -100,6 +101,12 @@ async function reportFromWorker(id, { outcome, error, sent } = {}, { telegram } 
   // Before the move, so a report that is retried still records them.
   await learning.recordSent(String(id), sent);
   const moved = await approvalsStore.finishSend(String(id), outcome, error);
+  // Migration 0124: a chat it opened (an opening message to a post's author) is read from now on.
+  if (moved?.status === 'sent' && moved.draft?.message_id && /^[1-9]\d{0,18}$/.test(String(moved.draft.author_id || ''))) {
+    await openedChats.noteOpened(moved.draft.author_id, Number(moved.id)).catch((err) => {
+      console.warn(`[RA] could not keep the opened chat (${err?.code || err?.message || 'error'})`);
+    });
+  }
   if (moved) await tellOutcome(telegram, moved);
   return Boolean(moved);
 }

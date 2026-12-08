@@ -23,6 +23,7 @@ const workerService = require('../../../services/recruiterAssistant/worker');
 const conversation = require('../../../services/recruiterAssistant/conversation');
 const messagesStore = require('../../../database/recruiterAssistant/messages');
 const learning = require('../../../services/recruiterAssistant/learning');
+const openedChats = require('../../../database/recruiterAssistant/openedChats');
 const { requireSuperAdmin } = require('../../middleware/auth');
 const { sendFailure } = require('../../middleware/failureResponse');
 const { explainRefusal } = require('./truckPhotoRoutes');
@@ -51,6 +52,7 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
         eventsStore.spentToday(settings.timezone), eventsStore.listRecent(50), learning.overview(),
         eventsStore.modelStats(7).catch(() => null),
       ]);
+    const openedCount = settings.tableMissing ? 0 : (await openedChats.activeChatIds().catch(() => [])).length;
     return {
       settings,
       missing: rules.missingToRun(settings),
@@ -61,6 +63,7 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
       recent,
       learning: learned,
       modelStats,
+      openedCount,
     };
   }
 

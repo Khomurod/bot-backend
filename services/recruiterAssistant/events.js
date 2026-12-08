@@ -44,12 +44,20 @@ function count(value) {
 }
 
 /** Stage C: send to / forward to another chat; anything else is dropped. Recipients are re-checked when sent. */
-function cleanActions(list) {
+function cleanActions(list, settings = null) {
   const out = [];
-  for (const a of Array.isArray(list) ? list.slice(0, 5) : []) {
+  for (const a of Array.isArray(list) ? list.slice(0, 6) : []) {
     const to = text(a?.to, 64);
     if (!to) continue;
-    if (a.type === 'send' && Array.isArray(a.messages) && a.messages.length) {
+    if (a.type === 'add_phone') {
+      // A driver's phone into the owner's HIRING card (recruiter-assistant/phones.py): only in the
+      // HIRING chat on the page right now, only a US number in one fixed form.
+      const cardId = Number(a.card_id);
+      if (to === String(settings?.hiringChatId || '') && Number.isInteger(cardId) && cardId > 0
+        && /^\(\d{3}\) \d{3}-\d{4}$/.test(String(a.phone || ''))) {
+        out.push({ type: 'add_phone', to, card_id: cardId, phone: a.phone, driver: text(a.driver, 90) || '' });
+      }
+    } else if (a.type === 'send' && Array.isArray(a.messages) && a.messages.length) {
       out.push({ type: 'send', to, messages: a.messages.slice(0, 3).map((m) => text(m, 500)) });
     } else if (a.type === 'forward' && Array.isArray(a.message_ids)) {
       const ids = a.message_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 20);
@@ -148,7 +156,7 @@ function cleanDraft(draft, settings = null) {
   if (Array.isArray(draft.held_by)) out.held_by = draft.held_by.slice(0, 10).map((h) => text(h, 120));
   // Stage 4: how sure the model said it was (0-100); in mode 'auto' it decides whether to ask.
   if (Number.isInteger(draft.confidence) && draft.confidence >= 0 && draft.confidence <= 100) out.confidence = draft.confidence;
-  const actions = cleanActions(draft.actions);
+  const actions = cleanActions(draft.actions, settings);
   if (actions.length) out.actions = actions;
   // Migration 0122: the cascade's tiers, and Haiku's recorded-only trial.
   const tiers = Array.isArray(draft.tiers) ? draft.tiers.slice(0, 3).map(cleanTier).filter(Boolean) : [];

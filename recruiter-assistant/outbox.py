@@ -38,12 +38,14 @@ class NotAllowed(Exception):
 
 
 class Outbox:
-    def __init__(self, reader, sender, hub, log=print, allowed_ids=lambda: set()):
+    def __init__(self, reader, sender, hub, log=print, allowed_ids=lambda: set(), on_opened=None):
         self.reader = reader
         self.sender = sender
         self.hub = hub
         self.log = log
         self.allowed_ids = allowed_ids
+        # Migration 0124: a chat it just opened is read from now on (pipeline.note_opened).
+        self.on_opened = on_opened
 
     async def run_once(self):
         items = await self.hub.approved()
@@ -76,6 +78,11 @@ class Outbox:
                 ids = await self.sender.opener(int(item["chatId"]), int(draft["message_id"]), messages)
                 if draft.get("author_id"):
                     self._note(sent, draft["author_id"], ids)
+                    if self.on_opened:
+                        try:
+                            await self.on_opened(int(draft["author_id"]), max((i for i in ids if i), default=0))
+                        except Exception as err:  # noqa: BLE001 - it went out; the hub keeps the chat anyway
+                            self.log(f"[RA] could not start reading the opened chat: {type(err).__name__}")
                 return "sent", None
             chat_id = int(item["chatId"])
             # "messages" are words INTO this chat only for a reply; a HIRING post's caption
@@ -89,6 +96,9 @@ class Outbox:
                 to = await self._recipient(action["to"], chat_id)
                 if action["type"] == "send":
                     self._note(sent, to, await self.sender.reply(to, action["messages"]))
+                elif action["type"] == "add_phone":
+                    # The driver's phone into his HIRING card (phones.py): checked again right before editing.
+                    await self.sender.add_phone(to, action["card_id"], action["phone"])
                 else:
                     source = await self._recipient(action["from_chat"], chat_id)
                     self._note(sent, to, await self.sender.forward(to, source, action["message_ids"]))

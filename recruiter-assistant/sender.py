@@ -2,10 +2,12 @@
 
 It sends exactly what the owner approved, nothing else: plain text messages
 (also as a reply to one message), forwards, an album of photos or files that
-are already in Telegram (sent by reference: nothing is downloaded), and "mark
-as unread" afterwards so the owner still sees the chat as new in the Telegram
-app. It cannot edit, delete, pin or read-acknowledge anything;
-test_read_only.py allows these four calls in this file and nowhere else.
+are already in Telegram (sent by reference: nothing is downloaded), "mark as
+unread" afterwards so the owner still sees the chat as new in the Telegram
+app, and ONE kind of edit: a driver's phone added as one line to the owner's
+own HIRING card (phones.py checks the card again first). It cannot delete, pin
+or read-acknowledge anything, and edits nothing else; test_read_only.py allows
+these five calls in this file and nowhere else.
 
 Pacing: a person types; a few seconds pass between messages, so a burst of
 three does not arrive at once (and Telegram's flood limits stay far away).
@@ -13,16 +15,20 @@ three does not arrive at once (and Telegram's flood limits stay far away).
 import asyncio
 import random
 
+import phones
+
 
 class SendError(Exception):
     pass
 
 
 class Sender:
-    def __init__(self, client, *, pause=(1.5, 3.5), sleep=asyncio.sleep):
+    def __init__(self, client, *, pause=(1.5, 3.5), sleep=asyncio.sleep, unparse=None):
         self.client = client
         self.pause = pause
         self.sleep = sleep
+        # Telethon's text + entities -> HTML; handed in by the tests.
+        self.unparse = unparse
 
     async def _breathe(self):
         await self.sleep(random.uniform(*self.pause))
@@ -69,6 +75,28 @@ class Sender:
         await self._mark_unread(to)
         items = sent if isinstance(sent, list) else [sent]
         return [getattr(m, "id", None) for m in items if m is not None]
+
+    async def add_phone(self, chat_id, message_id, phone):
+        """Add the driver's phone to the owner's own HIRING card, as one line after the name.
+
+        The card is read again first; anything unexpected (not the owner's, not a
+        card, a phone already there, changed) edits nothing (phones.with_phone_html).
+        """
+        unparse = self.unparse
+        if unparse is None:
+            # Imported here so the tests can drive this class without Telethon installed.
+            from telethon.extensions import html as tg_html
+
+            unparse = tg_html.unparse
+        found = await self.client.get_messages(chat_id, ids=int(message_id))
+        if found is None or not getattr(found, "out", False):
+            raise SendError("the HIRING card is gone or is not yours")
+        plain = found.message or ""
+        new_html = phones.with_phone_html(plain, unparse(plain, found.entities or []), phone)
+        if new_html is None:
+            raise SendError("the card changed or already has a phone, so it was not edited")
+        await self.client.edit_message(chat_id, int(message_id), new_html, parse_mode="html")
+        return [int(message_id)]
 
     async def opener(self, group_id, post_id, messages):
         """Write to a post's author: the first message, the forwarded post, then the rest."""
