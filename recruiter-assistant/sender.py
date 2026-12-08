@@ -1,0 +1,67 @@
+"""The ONLY file that writes to Telegram (stage 3, "Ask me first").
+
+It sends exactly what the owner approved, nothing else: plain text messages,
+one forward of a recruiter's post, and "mark as unread" afterwards so the
+owner still sees the chat as new in the Telegram app. It cannot edit, delete,
+pin or read-acknowledge anything; test_read_only.py allows these three calls
+in this file and nowhere else.
+
+Pacing: a person types; a few seconds pass between messages, so a burst of
+three does not arrive at once (and Telegram's flood limits stay far away).
+"""
+import asyncio
+import random
+
+
+class SendError(Exception):
+    pass
+
+
+class Sender:
+    def __init__(self, client, *, pause=(1.5, 3.5), sleep=asyncio.sleep):
+        self.client = client
+        self.pause = pause
+        self.sleep = sleep
+
+    async def _breathe(self):
+        await self.sleep(random.uniform(*self.pause))
+
+    async def _mark_unread(self, peer):
+        try:
+            # Imported here so the tests can drive this class without Telethon installed.
+            from telethon.tl.functions.messages import MarkDialogUnreadRequest
+
+            entity = await self.client.get_input_entity(peer)
+            await self.client(MarkDialogUnreadRequest(peer=entity, unread=True))
+        except Exception:  # noqa: BLE001 - the messages went out; an unread mark is a courtesy
+            pass
+
+    async def reply(self, chat_id, messages):
+        """Send `messages` into the chat, in order. @returns the sent message ids."""
+        sent = []
+        for i, text in enumerate(messages):
+            if i:
+                await self._breathe()
+            message = await self.client.send_message(chat_id, text)
+            sent.append(message.id)
+        await self._mark_unread(chat_id)
+        return sent
+
+    async def opener(self, group_id, post_id, messages):
+        """Write to a post's author: the first message, the forwarded post, then the rest."""
+        found = await self.client.get_messages(group_id, ids=int(post_id))
+        if not found or not getattr(found, "sender_id", None):
+            raise SendError("the post or its author is gone")
+        author = await found.get_input_sender()
+        if author is None:
+            raise SendError("the post's author cannot be written to")
+        first, rest = messages[0], messages[1:]
+        sent = [(await self.client.send_message(author, first)).id]
+        await self._breathe()
+        forwarded = await self.client.forward_messages(author, int(post_id), from_peer=group_id)
+        sent.append(getattr(forwarded, "id", None))
+        for text in rest:
+            await self._breathe()
+            sent.append((await self.client.send_message(author, text)).id)
+        await self._mark_unread(author)
+        return sent

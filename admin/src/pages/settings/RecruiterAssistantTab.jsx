@@ -89,8 +89,9 @@ export default function RecruiterAssistantTab() {
       <p style={{ color: "var(--text-muted)", marginTop: 0 }}>
         Your own Telegram account, talking to third-party recruiters. It reads the recruiter groups and your chats
         with recruiters, decides with Claude what you would answer, and checks every draft against hard rules
-        (no money talk, no CPM above your limit, no card numbers, SSNs or links). <strong>For now it only reads:</strong>{" "}
-        in Shadow mode every draft comes to you in the Wenze bot, and nothing is sent to anybody else.
+        (no money above your fee limit, no CPM above your limit, no card numbers, SSNs or links). In{" "}
+        <strong>Shadow</strong> every draft comes to you in the Wenze bot and nothing is sent; in{" "}
+        <strong>Ask me first</strong> a draft is sent only after you press ✅ under it.
         Send <code>/recruiter</code> to the Wenze bot to see its status or pause it.
       </p>
       <Banner message={message} />

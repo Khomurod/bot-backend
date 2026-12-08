@@ -19,6 +19,7 @@ const eventsStore = require('../../database/recruiterAssistant/events');
 const cursorsStore = require('../../database/recruiterAssistant/cursors');
 const workerService = require('../../services/recruiterAssistant/worker');
 const { recordWorkerEvent, WorkerEventError } = require('../../services/recruiterAssistant/events');
+const approvals = require('../../services/recruiterAssistant/approvals');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const CHAT_ID = /^-?[1-9]\d{0,18}$/;
@@ -43,6 +44,7 @@ function workerView(s, spentTodayUsd) {
     maxDriverAge: s.maxDriverAge,
     maxPercentPay: s.maxPercentPay,
     maxFeeUsd: s.maxFeeUsd,
+    hourlySendCap: s.hourlySendCap,
     spentTodayUsd,
   };
 }
@@ -100,6 +102,25 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
       return res.json(await recordWorkerEvent(req.body, { telegram }));
     } catch (err) {
       return fail(res, err, 'event');
+    }
+  });
+
+  // Stage 3: the drafts the owner approved, each claimed once.
+  router.get('/approved', async (req, res) => {
+    try {
+      return res.json({ items: await approvals.claimForWorker({ telegram }) });
+    } catch (err) {
+      return fail(res, err, 'approved');
+    }
+  });
+
+  router.post('/events/:id/result', async (req, res) => {
+    try {
+      const moved = await approvals.reportFromWorker(req.params.id, req.body || {}, { telegram });
+      return res.json({ moved });
+    } catch (err) {
+      if (err.statusCode === 400) return res.status(400).json({ error: 'invalid result' });
+      return fail(res, err, 'result');
     }
   });
 

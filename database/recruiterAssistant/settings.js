@@ -101,6 +101,8 @@ function shape(row) {
     maxDriverAge: row?.max_driver_age ?? 60,
     maxPercentPay: row?.max_percent_pay ?? 30,
     maxFeeUsd: row?.max_fee_usd ?? 0,
+    hourlySendCap: row?.hourly_send_cap ?? 20,
+    approvalMinutes: row?.approval_minutes ?? 120,
     ownerTelegramId: row?.owner_telegram_id ? String(row.owner_telegram_id) : null,
     ownerVerifiedAt: row?.owner_verified_at || null,
     notifyDrafts: row ? Boolean(row.notify_drafts) : true,
@@ -152,7 +154,7 @@ async function updateSettings(patch = {}, adminId = null) {
             watch_folder_id = $9, watch_chat_ids = $10::bigint[], rules_text = $11,
             max_cpm = $12, min_experience_years = $13, max_driver_age = $14,
             owner_telegram_id = $15::bigint, owner_verified_at = $16, notify_drafts = $17,
-            max_percent_pay = $19, max_fee_usd = $20,
+            max_percent_pay = $19, max_fee_usd = $20, hourly_send_cap = $21, approval_minutes = $22,
             updated_at = NOW(), updated_by = $18
       WHERE id = 1
       RETURNING *`,
@@ -162,7 +164,7 @@ async function updateSettings(patch = {}, adminId = null) {
       next.watchFolderId, next.watchChatIds, next.rulesText,
       next.maxCpm, next.minExperienceYears, next.maxDriverAge,
       next.ownerTelegramId, next.ownerVerifiedAt, next.notifyDrafts, adminId,
-      next.maxPercentPay, next.maxFeeUsd,
+      next.maxPercentPay, next.maxFeeUsd, next.hourlySendCap, next.approvalMinutes,
     ],
   );
   invalidateCache();

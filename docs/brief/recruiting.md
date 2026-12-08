@@ -220,9 +220,10 @@ chats with the **owner's own account**, which no bot can read. A Python child
 groups on a timer and the owner's recruiter folder at once, drops offers that
 break a hard rule, asks Claude (the owner's choice of model, Sonnet by default)
 what the owner would answer, and checks every draft against code guards (no
-money, no CPM above the ceiling, no card / SSN / link). **Stage 1 sends
-nothing**: in Shadow mode each draft goes to the owner privately in the Wenze
-bot. Off by default; working hours with catch-up when they open; a daily
+money above the owner's fee limit, no CPM above the ceiling, no card / SSN /
+link). In **Shadow** each draft goes to the owner privately in the Wenze bot
+and nothing is sent; in **Ask me first** a draft is sent only after the owner
+presses ✅ under it, and only if the chat has not moved on meanwhile. Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant
 (super admins). Its HIRING posts, in a later stage, are what Safety Approvals
 reads. Full rules: [`docs/architecture/recruiter-assistant.md`](../architecture/recruiter-assistant.md).

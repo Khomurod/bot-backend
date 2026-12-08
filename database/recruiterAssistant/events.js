@@ -35,6 +35,7 @@ function shape(row) {
     model: row.model,
     costUsd: Number(row.cost_usd || 0),
     ownerNotifiedAt: row.owner_notified_at,
+    status: row.status || 'recorded',
   };
 }
 

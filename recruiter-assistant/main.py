@@ -1,8 +1,9 @@
 """Recruiter Assistant worker — started and supervised by the hub (index.js).
 
-Stage 1: READ ONLY. Logs in as the owner's Telegram account, reads the watched
-chats, decides with Claude what the owner would answer, and records it through
-the hub, which tells the owner. Sends nothing to Telegram.
+Logs in as the owner's Telegram account, reads the watched chats, decides
+with Claude what the owner would answer, and records it through the hub, which
+tells the owner. In mode "ask" it then sends what the owner approved with ✅
+(outbox.py, sender.py); in mode "shadow" it sends nothing.
 docs/architecture/recruiter-assistant.md.
 
 Exit codes: 78 = a configuration problem no restart can fix (the hub does not
@@ -22,6 +23,7 @@ SETTLE_SECONDS = 6
 TICK_SECONDS = 60
 FOLDER_REFRESH_SECONDS = 600
 HEARTBEAT_SECONDS = 300
+OUTBOX_SECONDS = 10
 
 
 def log(message):
@@ -52,6 +54,8 @@ async def report_fatal(hub, kind, reason):
 async def run(conf):
     # Imported here so a missing package is a clear start-up error, not an import-time crash.
     from brain import Brain
+    from outbox import Outbox
+    from sender import Sender
     from telegram_io import LoginInvalid, TelegramReader
 
     hub = Hub(conf.hub_url, conf.token)
@@ -68,6 +72,12 @@ async def run(conf):
     await pipeline.load()
     await pipeline.refresh_folder()
     debouncer = Debouncer(SETTLE_SECONDS, pipeline.on_chat_quiet, log=log)
+    outbox = Outbox(reader, Sender(reader.client), hub, log=log)
+
+    async def send_approved():
+        # Only in "ask": the hub hands out nothing otherwise, but there is no reason to ask it.
+        if pipeline.settings.get("mode") == "ask" and not pipeline.settings.get("paused"):
+            await outbox.run_once()
 
     async def on_incoming(chat_id):
         if chat_id in pipeline.watched_ids():
@@ -91,8 +101,10 @@ async def run(conf):
         asyncio.ensure_future(every(TICK_SECONDS, tick, "tick")),
         asyncio.ensure_future(every(FOLDER_REFRESH_SECONDS, pipeline.refresh_folder, "folder refresh")),
         asyncio.ensure_future(every(HEARTBEAT_SECONDS, heartbeat, "heartbeat")),
+        asyncio.ensure_future(every(OUTBOX_SECONDS, send_approved, "outbox")),
     ]
-    log(f"[RA] started, read only: {len(pipeline.watched_ids())} chats watched, {len(pipeline.scan_ids())} groups scanned")
+    log(f"[RA] started in mode {pipeline.settings.get('mode')}: {len(pipeline.watched_ids())} chats watched, "
+        f"{len(pipeline.scan_ids())} groups scanned")
     try:
         await reader.run_until_disconnected()
     finally:
