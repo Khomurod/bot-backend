@@ -47,6 +47,13 @@ class Sender:
         await self._mark_unread(chat_id)
         return sent
 
+    async def forward(self, to, from_chat, message_ids):
+        """Forward messages (an album stays an album) from a chat it reads to an allowed chat."""
+        forwarded = await self.client.forward_messages(to, [int(i) for i in message_ids], from_peer=from_chat)
+        await self._mark_unread(to)
+        items = forwarded if isinstance(forwarded, list) else [forwarded]
+        return [getattr(m, "id", None) for m in items if m is not None]
+
     async def opener(self, group_id, post_id, messages):
         """Write to a post's author: the first message, the forwarded post, then the rest."""
         found = await self.client.get_messages(group_id, ids=int(post_id))

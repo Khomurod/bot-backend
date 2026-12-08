@@ -99,6 +99,7 @@ async function contextForWorker() {
       watchChatIds: s.watchChatIds, maxCpm: s.maxCpm, minExperienceYears: s.minExperienceYears,
       maxDriverAge: s.maxDriverAge, maxPercentPay: s.maxPercentPay, maxFeeUsd: s.maxFeeUsd,
       notifyDrafts: s.notifyDrafts, hourlySendCap: s.hourlySendCap, approvalMinutes: s.approvalMinutes,
+      contacts: s.contacts,
       rulesText: s.rulesText,
     },
     folders: s.telegramInfo?.folders || [],

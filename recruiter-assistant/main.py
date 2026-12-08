@@ -73,7 +73,7 @@ async def run(conf):
     await pipeline.load()
     await pipeline.refresh_folder()
     debouncer = Debouncer(SETTLE_SECONDS, pipeline.on_chat_quiet, log=log)
-    outbox = Outbox(reader, Sender(reader.client), hub, log=log)
+    outbox = Outbox(reader, Sender(reader.client), hub, log=log, allowed_ids=pipeline.allowed_ids)
     commander = Commander(brain, hub, lambda: pipeline.settings, log=log)
 
     async def listen_to_owner():

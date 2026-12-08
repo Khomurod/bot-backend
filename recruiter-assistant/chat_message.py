@@ -20,3 +20,6 @@ class ChatMessage:
     media: str = ""
     reply_to: Optional[int] = None
     mentions_owner: bool = False
+    sender_username: str = ""
+    # Links and people the text points at: hidden URLs ("3rd party's referral") and @-mentions.
+    links: tuple = ()

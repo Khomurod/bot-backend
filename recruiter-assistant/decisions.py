@@ -14,15 +14,36 @@ ACTIONS = ("reply", "post_hiring", "ask_owner", "silent")
 SENDING_ACTIONS = ("reply", "post_hiring")
 MIN_CONFIDENCE = 70
 
+MAX_EXTRA_ACTIONS = 5
+MAX_FORWARD_IDS = 20
+
+# Stage C: what the owner's standing orders may make it do besides answering in
+# the chat: send messages to another allowed chat, or forward messages from a
+# chat it reads to an allowed chat. Who is allowed is checked in code
+# (pipeline.py, outbox.py), never left to the model.
+EXTRA_ACTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "type": {"type": "string", "enum": ["send", "forward"]},
+        "to": {"type": "string"},
+        "messages": {"type": "array", "items": {"type": "string"}},
+        "from_chat": {"type": "string"},
+        "message_ids": {"type": "array", "items": {"type": "integer"}},
+    },
+    "required": ["type", "to", "messages", "from_chat", "message_ids"],
+    "additionalProperties": False,
+}
+
 CHAT_SCHEMA = {
     "type": "object",
     "properties": {
         "action": {"type": "string", "enum": list(ACTIONS)},
         "messages": {"type": "array", "items": {"type": "string"}},
+        "actions": {"type": "array", "items": EXTRA_ACTION_SCHEMA},
         "reason": {"type": "string"},
         "confidence": {"type": "integer"},
     },
-    "required": ["action", "messages", "reason", "confidence"],
+    "required": ["action", "messages", "actions", "reason", "confidence"],
     "additionalProperties": False,
 }
 
@@ -68,8 +89,45 @@ def _strings(value):
     return [str(v).strip() for v in value if str(v or "").strip()]
 
 
-def ask_owner(reason, messages=None):
-    return {"action": "ask_owner", "messages": list(messages or []), "reason": reason, "held_by": []}
+def ask_owner(reason, messages=None, actions=None):
+    return {"action": "ask_owner", "messages": list(messages or []), "actions": list(actions or []),
+            "reason": reason, "held_by": []}
+
+
+def _extra_actions(raw):
+    """The model's extra actions, shaped; anything malformed is dropped with a word."""
+    out, problems = [], []
+    for item in (raw if isinstance(raw, list) else [])[:MAX_EXTRA_ACTIONS + 1]:
+        if not isinstance(item, dict) or item.get("type") not in ("send", "forward"):
+            problems.append("an action of unknown kind")
+            continue
+        to = str(item.get("to") or "").strip()[:64]
+        if not to:
+            problems.append("an action without a recipient")
+            continue
+        if item["type"] == "send":
+            messages = _strings(item.get("messages"))
+            if not messages:
+                problems.append("a send with no message")
+                continue
+            out.append({"type": "send", "to": to, "messages": messages})
+        else:
+            ids = []
+            for i in item.get("message_ids") or []:
+                try:
+                    ids.append(int(i))
+                except (TypeError, ValueError):
+                    pass
+            ids = [i for i in ids if i > 0][:MAX_FORWARD_IDS]
+            source = str(item.get("from_chat") or "").strip()[:64]
+            if not ids or not source:
+                problems.append("a forward without its messages")
+                continue
+            out.append({"type": "forward", "to": to, "from_chat": source, "message_ids": ids})
+    if len(out) > MAX_EXTRA_ACTIONS:
+        problems.append(f"more than {MAX_EXTRA_ACTIONS} actions")
+        out = out[:MAX_EXTRA_ACTIONS]
+    return out, problems
 
 
 def finalize_chat(text, max_cpm=85, max_fee_usd=0):
@@ -81,21 +139,27 @@ def finalize_chat(text, max_cpm=85, max_fee_usd=0):
     action = data.get("action")
     messages = _strings(data.get("messages"))
     reason = str(data.get("reason") or "").strip()[:500]
+    extra, extra_problems = _extra_actions(data.get("actions"))
     if action not in ACTIONS:
-        return ask_owner("Not sure what to do: the model chose no known action.", messages)
+        return ask_owner("Not sure what to do: the model chose no known action.", messages, extra)
     try:
         confidence = int(data.get("confidence"))
     except (TypeError, ValueError):
         confidence = 0
+    held = list(extra_problems)
     if action in SENDING_ACTIONS:
-        held = guards.problems(messages, max_cpm=max_cpm, max_fee_usd=max_fee_usd)
-        if held:
-            decision = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages)
-            decision["held_by"] = held
-            return decision
-        if confidence < MIN_CONFIDENCE:
-            return ask_owner(f"Not sure enough ({confidence}%): {reason}".strip(), messages)
-    return {"action": action, "messages": messages, "reason": reason, "held_by": []}
+        held += guards.problems(messages, max_cpm=max_cpm, max_fee_usd=max_fee_usd)
+    for a in extra:
+        if a["type"] == "send":
+            held += guards.problems(a["messages"], max_cpm=max_cpm, max_fee_usd=max_fee_usd)
+    held = list(dict.fromkeys(held))
+    if held:
+        decision = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages, extra)
+        decision["held_by"] = held
+        return decision
+    if (action in SENDING_ACTIONS or extra) and confidence < MIN_CONFIDENCE:
+        return ask_owner(f"Not sure enough ({confidence}%): {reason}".strip(), messages, extra)
+    return {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": []}
 
 
 def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):

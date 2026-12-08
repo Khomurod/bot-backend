@@ -170,3 +170,13 @@ test("the owner writes to the assistant and a proposed change is applied only on
   fireEvent.click(screen.getByRole("button", { name: /Apply/ }));
   await waitFor(() => expect(api.decideRecruiterAssistantProposal).toHaveBeenCalledWith("2", true));
 });
+
+test("a contact is added by name and Telegram id, and saved as a list", async () => {
+  render(<RecruiterAssistantTab />);
+  fireEvent.click(await screen.findByRole("button", { name: /Add a person or group/i }));
+  fireEvent.change(screen.getByLabelText(/Contact 1 name/i), { target: { value: "Dispatch John" } });
+  fireEvent.change(screen.getByLabelText(/Contact 1 Telegram id/i), { target: { value: "12a3456789" } });
+  const saves = screen.getAllByRole("button", { name: /^Save$/ });
+  fireEvent.click(saves[3]);
+  await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ contacts: [{ name: "Dispatch John", chatId: "123456789" }] }));
+});

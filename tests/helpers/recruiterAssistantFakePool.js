@@ -16,7 +16,7 @@ function defaultRow() {
     schedule: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, day])),
     model: 'claude-sonnet-5-5', daily_budget_usd: '5.00', scan_interval_minutes: 30, scan_chat_ids: [],
     watch_folder_id: null, scan_folder_id: null, telegram_info: null, telegram_info_at: null, watch_chat_ids: [], rules_text: '', max_cpm: 85, min_experience_years: '2.0',
-    max_driver_age: 60, max_percent_pay: 30, max_fee_usd: 0, hourly_send_cap: 20, approval_minutes: 120,
+    max_driver_age: 60, max_percent_pay: 30, max_fee_usd: 0, hourly_send_cap: 20, approval_minutes: 120, contacts: [],
     owner_telegram_id: null, owner_verified_at: null, notify_drafts: true,
     tg_api_id_encrypted: null, tg_api_hash_encrypted: null, tg_session_encrypted: null,
     anthropic_key_encrypted: null, anthropic_key_last4: null, credentials_fingerprint: null,
@@ -75,7 +75,7 @@ function createFakePool() {
         const [col, ...rest] = part.split('=');
         const value = valueOf(rest.join('='), values, db.row);
         // jsonb comes back from Postgres as an object, not the text that was sent.
-        const jsonb = ['schedule', 'telegram_info'].includes(col.trim());
+        const jsonb = ['schedule', 'telegram_info', 'contacts'].includes(col.trim());
         next[col.trim()] = jsonb && typeof value === 'string' ? JSON.parse(value) : value;
       }
       checkRow(next);

@@ -40,6 +40,7 @@ function workerView(s, spentTodayUsd, refreshTelegram = false) {
     scanChatIds: s.scanChatIds,
     watchFolderId: s.watchFolderId,
     scanFolderId: s.scanFolderId,
+    contacts: s.contacts,
     watchChatIds: s.watchChatIds,
     rulesText: s.rulesText,
     maxCpm: s.maxCpm,

@@ -106,6 +106,48 @@ class Pipeline:
         extra = {int(x) for x in self.settings.get("watchChatIds") or []}
         return (self.folder_ids | extra) - set(self.scan_ids())
 
+    def contact_ids(self):
+        ids = set()
+        for c in self.settings.get("contacts") or []:
+            try:
+                ids.add(int(c.get("chatId")))
+            except (TypeError, ValueError, AttributeError):
+                pass
+        return ids
+
+    def allowed_ids(self):
+        """Every chat it may write to (stage C): what it reads, and the owner's named contacts."""
+        return self.watched_ids() | set(self.scan_ids()) | self.contact_ids()
+
+    def check_recipients(self, decision, chat_id):
+        """Turn contact names into chat ids, and refuse any recipient the owner did not allow.
+
+        "@username" is resolved and checked again just before sending (outbox.py).
+        """
+        actions = decision.get("actions") or []
+        if not actions:
+            return decision
+        names = {str(c.get("name", "")).strip().lower(): str(c.get("chatId")) for c in self.settings.get("contacts") or []}
+        allowed = self.allowed_ids() | {int(chat_id)}
+        refused = []
+        for a in actions:
+            to = names.get(a["to"].strip().lower(), a["to"].strip())
+            a["to"] = to
+            if not to.startswith("@") and not (to.lstrip("-").isdigit() and int(to) in allowed):
+                refused.append(to)
+            if a["type"] == "forward":
+                source = names.get(a["from_chat"].strip().lower(), a["from_chat"].strip())
+                a["from_chat"] = source
+                if not (source.lstrip("-").isdigit() and int(source) in allowed):
+                    refused.append(f"from {source}")
+        if refused:
+            held = decisions.ask_owner(
+                f"Held back: it would write to a chat you have not allowed ({', '.join(refused[:3])}). {decision.get('reason', '')}".strip(),
+                decision.get("messages"), actions)
+            held["held_by"] = ["a chat you have not allowed"]
+            return held
+        return decision
+
     def active(self):
         # "ask" decides exactly like "shadow"; the hub asks the owner, outbox.py sends.
         return self.settings.get("mode") in ("shadow", "ask") and not self.settings.get("paused")
@@ -142,7 +184,8 @@ class Pipeline:
             "messageIds": [str(i) for i in message_ids],
             "outcome": outcome,
             "action": (decision or {}).get("action"),
-            "draft": {k: v for k, v in (decision or {}).items() if k in ("messages", "message_id", "author_id", "held_by")} or None,
+            "draft": {k: v for k, v in (decision or {}).items()
+                      if k in ("messages", "actions", "message_id", "author_id", "held_by") and v} or None,
             "reason": (decision or {}).get("reason"),
             "model": (answer or {}).get("model"),
             "inputTokens": usage.get("input_tokens", 0),
@@ -195,7 +238,7 @@ class Pipeline:
         if newest.from_owner:
             await self._advance(chat_id, newest.id)
             return
-        info = await self.reader.chat_info(chat_id)
+        info = {**await self.reader.chat_info(chat_id), "id": chat_id}
         if not info.get("is_private"):
             owner_ids = {m.id for m in history if m.from_owner}
             if not any(m.mentions_owner or m.reply_to in owner_ids for m in new if not m.from_owner):
@@ -213,7 +256,7 @@ class Pipeline:
         if answer.get("problem"):
             decision = decisions.ask_owner(f"Not sure what to do: {answer['problem']}.")
         else:
-            decision = decisions.finalize_chat(answer.get("text"), **self._limits())
+            decision = self.check_recipients(decisions.finalize_chat(answer.get("text"), **self._limits()), chat_id)
         await self._record(source, chat_id, info, [m.id for m in new], "decided", decision, answer, cost)
         await self._advance(chat_id, newest.id)
 

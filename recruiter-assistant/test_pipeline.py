@@ -235,5 +235,31 @@ class FolderTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(hub.reports), 1)
 
 
+class RecipientsTest(unittest.IsolatedAsyncioTestCase):
+    async def make(self):
+        hub = FakeHub(contacts=[{"name": "Dispatch John", "chatId": "424242"}])
+        p = pl.Pipeline(FakeReader(), FakeBrain(), hub, clock=lambda: OPEN, log=lambda *_: None)
+        await p.load()
+        await p.refresh_folder()
+        return p
+
+    async def test_a_contact_name_becomes_its_id_and_is_allowed(self):
+        p = await self.make()
+        d = p.check_recipients({"action": "silent", "messages": [], "actions": [
+            {"type": "forward", "to": "dispatch john", "from_chat": str(GROUP), "message_ids": [5]}], "reason": ""}, GROUP)
+        self.assertEqual(d["action"], "silent")
+        self.assertEqual(d["actions"][0]["to"], "424242")
+
+    async def test_a_chat_the_owner_did_not_allow_holds_the_decision(self):
+        p = await self.make()
+        d = p.check_recipients({"action": "reply", "messages": ["hi"], "actions": [
+            {"type": "send", "to": "999999", "messages": ["x"]}], "reason": "r"}, DM)
+        self.assertEqual(d["action"], "ask_owner")
+        self.assertIn("not allowed", d["reason"])
+        forward = p.check_recipients({"action": "silent", "messages": [], "actions": [
+            {"type": "forward", "to": "424242", "from_chat": "-100123123", "message_ids": [1]}], "reason": ""}, DM)
+        self.assertEqual(forward["action"], "ask_owner", "it may only forward from chats it reads")
+
+
 if __name__ == "__main__":
     unittest.main()

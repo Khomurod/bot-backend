@@ -97,3 +97,23 @@ test('the status card and the schedule line, with no long dash anywhere', () => 
   assert.match(card, /Spent today: \$1\.23 of \$5\.00/);
   assert.ok(!card.includes('—') && !noticeFor({ outcome: 'decided', action: 'reply', mode: 'shadow', draft: { messages: ['x'] } }).includes('—'));
 });
+
+test('contacts: a name and a Telegram id each, at most 30, never twice', () => {
+  const ok = rules.validatePatch({ contacts: [{ name: ' Dispatch John ', chatId: '123456789' }, { name: 'Ops group', chatId: '-1001234' }] });
+  assert.deepEqual(ok.values.contacts, [{ name: 'Dispatch John', chatId: '123456789' }, { name: 'Ops group', chatId: '-1001234' }]);
+  assert.match(rules.validatePatch({ contacts: [{ name: '', chatId: '1' }] }).error, /needs a name/);
+  assert.match(rules.validatePatch({ contacts: [{ name: 'X', chatId: 'abc' }] }).error, /must be digits/);
+  assert.match(rules.validatePatch({ contacts: [{ name: 'X', chatId: '1' }, { name: 'x', chatId: '2' }] }).error, /listed twice/);
+  assert.match(rules.validatePatch({ contacts: 'John' }).error, /must be a list/);
+});
+
+test('a decision that acts elsewhere is shown, waits for ✅ in Ask me first, and never asks when held', () => {
+  const event = {
+    mode: 'ask', outcome: 'decided', action: 'silent', chatTitle: 'HIRING', reason: 'standing order',
+    draft: { actions: [{ type: 'forward', to: '424242', from_chat: '-100', message_ids: [1, 2] }] },
+  };
+  assert.equal(require('../lib/recruiterAssistant/messages').needsApproval(event), true);
+  assert.match(noticeFor(event), /forward 2 message\(s\) to 424242/);
+  assert.equal(require('../lib/recruiterAssistant/messages').needsApproval({ ...event, action: 'ask_owner' }), false);
+  assert.equal(noticeFor({ ...event, draft: {} }), null, 'a silent decision with nothing to do is not told');
+});

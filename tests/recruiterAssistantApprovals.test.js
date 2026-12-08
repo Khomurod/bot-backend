@@ -149,7 +149,7 @@ test('the worker gets approved drafts once, within the hourly cap, only in Ask m
   sentLastHour = 1;
   const first = await approvals.claimForWorker({ telegram });
   assert.equal(first.length, 1, 'cap 2, one already sent this hour');
-  assert.deepEqual(Object.keys(first[0]).sort(), ['chatId', 'decidedAt', 'draft', 'id', 'messageIds', 'source']);
+  assert.deepEqual(Object.keys(first[0]).sort(), ['action', 'chatId', 'decidedAt', 'draft', 'id', 'messageIds', 'source']);
   const second = await approvals.claimForWorker({ telegram });
   assert.notEqual(second[0].id, first[0].id, 'a claimed draft is not handed out again');
   sentLastHour = 2;
@@ -172,11 +172,16 @@ test('the worker\'s report is told on the same notice, once; a bad report is ref
   await assert.rejects(approvals.reportFromWorker('1; DROP', { outcome: 'sent' }, { telegram }), /invalid result/);
 });
 
-test('posting to HIRING never asks (not built yet) and says so', async () => {
+test('posting to HIRING asks only when it is spelled out as actions to the hiring chat', async () => {
   await recordWorkerEvent(draftEvent({ action: 'post_hiring', draft: { messages: ['Company driver - 80 CPM'] } }), { telegram });
-  assert.equal(told.length, 0, 'drafts are switched off and nothing waits for an answer');
-  settings.notifyDrafts = true;
-  await recordWorkerEvent(draftEvent({ action: 'post_hiring', draft: { messages: ['Company driver - 80 CPM'] } }), { telegram });
-  assert.equal(told[0].extra.reply_markup, undefined);
-  assert.match(told[0].text, /post it yourself/);
+  assert.equal(told.length, 0, 'drafts are switched off and a bare caption waits for nothing');
+  await recordWorkerEvent(draftEvent({
+    action: 'post_hiring',
+    draft: { actions: [
+      { type: 'forward', to: '-1004349', from_chat: '-100555', message_ids: [40, 41] },
+      { type: 'send', to: '-1004349', messages: ['Company driver - 80 CPM'] },
+    ] },
+  }), { telegram });
+  assert.ok(told[0].extra.reply_markup, 'the post waits for ✅');
+  assert.match(told[0].text, /forward 2 message\(s\) to -1004349/);
 });
