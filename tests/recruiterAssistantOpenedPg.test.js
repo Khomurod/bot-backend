@@ -33,7 +33,7 @@ test('openings already sent are taken over once; new ones are kept; 30 days are 
   assert.deepEqual(await opened.activeChatIds(), ['601']);
   await opened.noteOpened('602', 12);
   await opened.noteOpened('602', null);
-  assert.deepEqual((await opened.activeChatIds()).sort(), ['602', '601']);
+  assert.deepEqual((await opened.activeChatIds()).sort(), ['601', '602']);
   await h.query("UPDATE recruiter_assistant_opened_chats SET last_opened_at = NOW() - INTERVAL '31 days' WHERE chat_id = 601");
   assert.deepEqual(await opened.activeChatIds(), ['602']);
   await assert.rejects(h.query('INSERT INTO recruiter_assistant_opened_chats (chat_id) VALUES (-100123)'), /check constraint/);
