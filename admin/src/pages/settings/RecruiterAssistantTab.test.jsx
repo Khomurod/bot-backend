@@ -22,6 +22,7 @@ vi.mock("../../api", () => ({
   sendRecruiterAssistantChat: vi.fn(),
   decideRecruiterAssistantProposal: vi.fn(),
   removeRecruiterAssistantLesson: vi.fn(),
+  chooseRecruiterAssistantChoice: vi.fn(),
 }));
 
 const DAY = { from: "06:00", to: "21:00" };
@@ -221,4 +222,21 @@ test("what the models cost: per model, the cascade, and the trial estimate; the 
   expect(screen.getByText(/it would have been about \$0.10/)).toBeTruthy();
   fireEvent.click(screen.getByLabelText(/Trial of "cheapest first"/));
   await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ cascadeTrial: true }));
+});
+
+test("HIRING posts by command: the chat and the tag are saved; a question's option is pressed once", async () => {
+  api.getRecruiterAssistantChat.mockResolvedValue({
+    running: true,
+    messages: [{ id: "9", role: "assistant", text: "Which chat?", chosen: null,
+      choices: [{ label: "Ali R", value: "501" }, { label: "Bob", value: "502" }] }],
+  });
+  api.chooseRecruiterAssistantChoice.mockResolvedValue({ ok: true, messages: [], running: true });
+  render(<RecruiterAssistantTab />);
+  fireEvent.change(await screen.findByLabelText("Post to this chat (Telegram id)"), { target: { value: "-100777" } });
+  fireEvent.change(screen.getByLabelText("Reply under every post"), { target: { value: "please check his mvr @x" } });
+  const card = screen.getByText("HIRING posts by command").closest(".card");
+  fireEvent.click(card.querySelector("button.btn-primary"));
+  await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ hiringChatId: "-100777", hiringTagText: "please check his mvr @x" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Bob" }));
+  await waitFor(() => expect(api.chooseRecruiterAssistantChoice).toHaveBeenCalledWith("9", 1));
 });

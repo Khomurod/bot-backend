@@ -52,11 +52,28 @@ function answerText(row) {
   return parts.join('\n\n').slice(0, 3900);
 }
 
+const CHOICE_PATTERN = /^rach:(\d{1,18}):([0-4])$/;
+
+/** A question the assistant asked back (migration 0123): one button per option. */
+function choiceKeyboard(row) {
+  return { inline_keyboard: row.choices.map((c, n) => [{ text: String(c.label).slice(0, 60), callback_data: `rach:${row.id}:${n}` }]) };
+}
+
+/** The worker's options, checked: 2 to 5, each a short label and a value. */
+function cleanChoices(list) {
+  if (!Array.isArray(list)) return null;
+  const out = list.slice(0, 5)
+    .map((c) => ({ label: String(c?.label || '').trim().slice(0, 80), value: String(c?.value || '').trim().slice(0, 200) }))
+    .filter((c) => c.label);
+  return out.length >= 2 ? out : null;
+}
+
 /** Send an answer to the bot chat when the question came from there. Never throws. */
 async function deliver(telegram, settings, row) {
   if (!row || row.channel !== 'bot' || !telegram || !settings.ownerTelegramId) return;
   const extra = { link_preview_options: { is_disabled: true } };
   if (row.proposal && row.proposalStatus === 'proposed') extra.reply_markup = proposalKeyboard(row.id);
+  else if (row.choices && row.chosen === null) extra.reply_markup = choiceKeyboard(row);
   try {
     const sent = await safeSend(() => telegram.sendMessage(settings.ownerTelegramId, answerText(row), extra), { maxAttempts: 3 });
     if (Number.isInteger(sent?.message_id)) await messagesStore.setBotMessageId(row.id, sent.message_id);
@@ -73,7 +90,7 @@ async function deliver(telegram, settings, row) {
 async function fromOwner({ channel, text, context = null, telegram = null, worker = workerService }) {
   const clean = String(text || '').trim();
   if (!clean) return null;
-  const message = await messagesStore.addOwnerMessage(channel, clean);
+  const message = await messagesStore.addOwnerMessage(channel, clean, context);
   const teaching = parseTeaching(clean);
   if (teaching) {
     // Answered here either way: a lesson that could not be saved must not reach the model as words.
@@ -125,7 +142,7 @@ async function contextForWorker() {
       watchChatIds: s.watchChatIds, maxCpm: s.maxCpm, minExperienceYears: s.minExperienceYears,
       maxDriverAge: s.maxDriverAge, maxPercentPay: s.maxPercentPay, maxFeeUsd: s.maxFeeUsd,
       notifyDrafts: s.notifyDrafts, hourlySendCap: s.hourlySendCap, approvalMinutes: s.approvalMinutes,
-      autoMinConfidence: s.autoMinConfidence, cascadeTrial: s.cascadeTrial,
+      autoMinConfidence: s.autoMinConfidence, cascadeTrial: s.cascadeTrial, hiringChatId: s.hiringChatId,
       contacts: s.contacts,
       rulesText: s.rulesText,
     },
@@ -149,11 +166,11 @@ async function claimForWorker({ wait = 0 } = {}) {
     messages = await messagesStore.claimPending(3);
   }
   if (!messages.length) return { messages: [] };
-  return { messages: messages.map((m) => ({ id: m.id, text: m.text, channel: m.channel })), context: await contextForWorker() };
+  return { messages: messages.map((m) => ({ id: m.id, text: m.text, channel: m.channel, context: m.context })), context: await contextForWorker() };
 }
 
 /** The worker's answer. A proposal that fails the checks is dropped and the reason added to the words. */
-async function answerFromWorker(ownerMessageId, { text, change } = {}, { telegram = null } = {}) {
+async function answerFromWorker(ownerMessageId, { text, change, choices } = {}, { telegram = null } = {}) {
   if (!/^\d{1,18}$/.test(String(ownerMessageId))) {
     const err = new Error('invalid answer');
     err.statusCode = 400;
@@ -163,7 +180,7 @@ async function answerFromWorker(ownerMessageId, { text, change } = {}, { telegra
   let words = String(text || '').trim() || 'Done.';
   const { proposal, error } = normaliseProposal(change, settings.rulesText);
   if (error) words += `\n\n(I could not prepare that change: ${error})`;
-  const row = await messagesStore.answer(String(ownerMessageId), words, proposal || null);
+  const row = await messagesStore.answer(String(ownerMessageId), words, proposal || null, proposal ? null : cleanChoices(choices));
   if (row) await deliver(telegram, settings, row);
   return { answered: Boolean(row), proposal: Boolean(row?.proposal) };
 }
@@ -200,6 +217,34 @@ async function decide({ id, approve, adminId = null, bot = null, worker = worker
   }
 }
 
+/**
+ * The owner pressed an option of a question the assistant asked back
+ * (migration 0123): once, by the owner (in the bot: in the private chat, on
+ * that very message). The choice goes to the assistant as the owner's next
+ * message, with the question, so it can carry on.
+ * @returns {Promise<{ok: boolean, text: string}>}
+ */
+async function choose({ id, n, bot = null, telegram = null, worker = workerService }) {
+  const row = await messagesStore.getMessage(id);
+  if (!row || !row.choices) return { ok: false, text: '' };
+  if (bot) {
+    const s = await settingsStore.getSettings({ fresh: true });
+    const isOwner = s.ownerTelegramId && bot.chatType === 'private' && String(bot.telegramUserId) === String(s.ownerTelegramId);
+    if (!isOwner || String(row.botMessageId) !== String(bot.messageId)) return { ok: false, text: '' };
+  }
+  const moved = await messagesStore.choose(id, n);
+  if (!moved) return { ok: false, text: 'Already answered.' };
+  const picked = moved.choices[n];
+  await fromOwner({
+    channel: row.channel,
+    text: picked.label,
+    context: `Your question: ${row.text}\nThe owner chose: ${picked.label} (${picked.value})`,
+    telegram,
+    worker,
+  });
+  return { ok: true, text: `Chosen: ${picked.label}` };
+}
+
 /** Owner messages nobody answered (the worker stopped meanwhile) are answered in words. */
 async function answerStuck({ telegram = null } = {}) {
   const settings = await settingsStore.getSettings();
@@ -210,5 +255,5 @@ async function answerStuck({ telegram = null } = {}) {
 }
 
 module.exports = {
-  PROPOSAL_PATTERN, fromOwner, claimForWorker, answerFromWorker, decide, answerStuck, contextForWorker, answerText,
+  PROPOSAL_PATTERN, CHOICE_PATTERN, fromOwner, choose, claimForWorker, answerFromWorker, decide, answerStuck, contextForWorker, answerText,
 };

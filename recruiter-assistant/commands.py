@@ -5,7 +5,9 @@ to 25 seconds for one) with the state of things: settings, folders, the last
 decisions, the day's spend and the recent conversation. The model answers in
 the owner's language and, when the owner asked for a change, proposes ONE
 change from a closed list. The hub checks it again and applies it only after
-the owner's ✅; nothing here changes anything by itself.
+the owner's ✅; nothing here changes anything by itself. A command to act in
+Telegram (phase 1: post a driver to HIRING) is handed to tasks.py, which
+plans it and shows the owner a preview with ✅.
 
 No Telethon and no Anthropic here: the brain and the hub are handed in.
 """
@@ -41,8 +43,9 @@ COMMAND_SCHEMA = {
             "required": ["kind", "summary", "settings", "rules_append", "rules_replace_old", "rules_replace_new"],
             "additionalProperties": False,
         },
+        "telegram_task": {"type": "string"},
     },
-    "required": ["reply", "change"],
+    "required": ["reply", "change", "telegram_task"],
     "additionalProperties": False,
 }
 
@@ -77,8 +80,12 @@ You can:
 3. A standing order that sends or forwards somewhere new (for example "after Safety approves a driver,
    forward the driver's card to the dispatch manager, Telegram 123456789") needs BOTH: the standing order
    in "rules_append" and that person added to "contacts" in the same change.
-4. Anything to do right now in Telegram (write to a recruiter now): say you cannot do that from this
-   chat; offer a standing order or a settings change if one would get the owner what they want.
+4. A command to post a driver to the HIRING group now ("take the CDL from the chat with Ali and send it to
+   hiring"): put the request in "telegram_task", restated in English with every detail the owner gave
+   (and, when the owner answers your earlier question, the whole request again with the answer). Your
+   "reply" is then not shown. Anything else to do right now in Telegram (write to a recruiter now): say
+   you cannot do that from this chat yet; offer a standing order or a settings change if one would help.
+   "telegram_task" is empty for everything else.
 5. Teaching: the owner saves a lesson by writing /learn at the start or the end of a message (the
    program keeps it word for word; STATE.lessons lists them, newest last); /learn alone lists them and
    /forget N removes one. Lessons are not your changes to make. When the owner tells you about a
@@ -101,20 +108,21 @@ def user_text(context, message):
 
 
 def parse(text):
-    """The model's answer → (reply words, change). A broken answer is said so; it changes nothing."""
+    """The model's answer → (reply words, change, telegram task). A broken answer is said so; it changes nothing."""
     try:
         data = json.loads(text or "")
         reply = str(data.get("reply") or "").strip()
         change = data.get("change") if isinstance(data.get("change"), dict) else {"kind": "none"}
-        return reply or "Done.", change
+        return reply or "Done.", change, str(data.get("telegram_task") or "").strip()
     except (TypeError, ValueError, AttributeError):
-        return "I could not understand my own answer; please write it again in other words.", {"kind": "none"}
+        return "I could not understand my own answer; please write it again in other words.", {"kind": "none"}, ""
 
 
 class Commander:
-    def __init__(self, brain, hub, settings_of, *, clock=schedule.utcnow, log=print, new_key=None):
+    def __init__(self, brain, hub, settings_of, *, clock=schedule.utcnow, log=print, new_key=None, tasks=None):
         self.brain = brain
         self.hub = hub
+        self.tasks = tasks
         self.settings_of = settings_of
         self.clock = clock
         self.log = log
@@ -125,8 +133,8 @@ class Commander:
         messages = inbox.get("messages") or []
         context = inbox.get("context") or {}
         for message in messages:
-            reply, change = await self._answer(context, message)
-            await self.hub.answer(message["id"], reply, change)
+            reply, change, choices = await self._answer(context, message)
+            await self.hub.answer(message["id"], reply, change, choices)
         return len(messages)
 
     async def _answer(self, context, message):
@@ -134,17 +142,22 @@ class Commander:
         spent = float(context.get("spentTodayUsd") or 0)
         if pricing.budget_left(spent, settings.get("dailyBudgetUsd")) <= 0:
             return ("The daily limit is reached, so I cannot think about this until tomorrow. "
-                    "You can raise the limit on the settings page."), {"kind": "none"}
+                    "You can raise the limit on the settings page."), {"kind": "none"}, None
         # The cascade is for recruiters' chats; the owner's own words get one solid model.
         model = cascade.concrete(settings.get("model"))
         answer = await self.brain.command(model, system_blocks(), user_text(context, message.get("text", "")))
         cost = pricing.cost_usd(model, answer.get("usage"))
         if answer.get("problem") and not answer.get("usage"):
-            return f"I could not reach the model just now ({answer['problem']}). Please try again in a minute.", {"kind": "none"}
+            return f"I could not reach the model just now ({answer['problem']}). Please try again in a minute.", {"kind": "none"}, None
         await self._record_cost(answer, cost)
         if answer.get("problem"):
-            return f"I could not answer that ({answer['problem']}). Please write it in other words.", {"kind": "none"}
-        return parse(answer.get("text"))
+            return f"I could not answer that ({answer['problem']}). Please write it in other words.", {"kind": "none"}, None
+        reply, change, task = parse(answer.get("text"))
+        if task and self.tasks:
+            outcome = await self.tasks.run(task, replied_to=message.get("context"),
+                                           conversation=context.get("conversation") or [])
+            return outcome["text"], {"kind": "none"}, outcome.get("choices")
+        return reply, change, None
 
     async def _record_cost(self, answer, cost):
         usage = answer.get("usage") or {}

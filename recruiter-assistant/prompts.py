@@ -118,6 +118,10 @@ def _quote(text):
     )
 
 
+# Also used by tasks.py: one quoting rule for everything other people wrote.
+quote = _quote
+
+
 def _line(msg):
     who = "Owner" if msg.from_owner else f"{msg.sender_name or 'Recruiter'}"
     if not msg.from_owner and getattr(msg, "sender_username", ""):

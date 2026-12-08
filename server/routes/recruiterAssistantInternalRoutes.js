@@ -54,6 +54,9 @@ function workerView(s, spentTodayUsd, refreshTelegram = false, lessonsText = '')
     // The cascade's bar is the owner's Auto bar (migration 0121); the trial is 0122.
     autoMinConfidence: s.autoMinConfidence,
     cascadeTrial: s.cascadeTrial,
+    // Migration 0123: the owner's HIRING command.
+    hiringChatId: s.hiringChatId,
+    hiringTagText: s.hiringTagText,
     spentTodayUsd,
     refreshTelegram,
   };

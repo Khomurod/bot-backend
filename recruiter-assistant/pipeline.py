@@ -55,7 +55,7 @@ class Pipeline:
         self.last_event_at = None
         self.retry_chats = set()
         self._locks = {}
-        self.asker = Asker(brain, lambda: self.settings, self._charge, self.budget_ok)
+        self.asker = Asker(brain, lambda: self.settings, self.charge, self.budget_ok)
 
     # ---- state --------------------------------------------------------------
 
@@ -122,9 +122,19 @@ class Pipeline:
                 pass
         return ids
 
+    def read_ids(self):
+        """Every chat it reads (the owner's two folders and the single chats)."""
+        return self.watched_ids() | set(self.scan_ids())
+
+    def hiring_ids(self):
+        try:
+            return {int(self.settings.get("hiringChatId"))} if self.settings.get("hiringChatId") else set()
+        except (TypeError, ValueError):
+            return set()
+
     def allowed_ids(self):
-        """Every chat it may write to (stage C): what it reads, and the owner's named contacts."""
-        return self.watched_ids() | set(self.scan_ids()) | self.contact_ids()
+        """Every chat it may write to: what it reads, the owner's contacts, and the HIRING chat."""
+        return self.read_ids() | self.contact_ids() | self.hiring_ids()
 
     def check_recipients(self, decision, chat_id):
         """Turn contact names into chat ids, and refuse any recipient the owner did not allow.
@@ -211,7 +221,7 @@ class Pipeline:
         reason = f"The daily limit of ${float(self.settings.get('dailyBudgetUsd') or 0):g} is reached; no model is asked until tomorrow."
         await self._record("system", None, None, [], "budget_reached", {"reason": reason}, key=f"budget:{day}")
 
-    def _charge(self, cost):
+    def charge(self, cost):
         self.spent_today += cost
 
     def _finalize_chat(self, answer, chat_id):

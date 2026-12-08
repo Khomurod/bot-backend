@@ -19,9 +19,10 @@ FORBIDDEN = re.compile(
 )
 
 
-# The three writes "Ask me first" needs, allowed in sender.py and nowhere else.
-SENDER_ALLOWED = {"send_message", "forward_messages", "MarkDialogUnreadRequest"}
-USES_SENDER = re.compile(r"\bfrom sender import\b|\bimport sender\b|\bSender\(|\.(?:reply|opener)\(")
+# The writes "Ask me first" and the owner's HIRING command need, allowed in sender.py and nowhere else:
+# send a message, forward, send an album of media already in Telegram, mark unread.
+SENDER_ALLOWED = {"send_message", "forward_messages", "send_file", "MarkDialogUnreadRequest"}
+USES_SENDER = re.compile(r"\bfrom sender import\b|\bimport sender\b|\bSender\(|\.(?:reply|opener|album)\(")
 
 
 class ReadOnlyTest(unittest.TestCase):

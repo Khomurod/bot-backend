@@ -10,6 +10,9 @@ model is the owner's choice from the settings (Sonnet by default).
 - A refusal, a cut-off answer or an API failure is returned as text that is
   not JSON, which decisions.py turns into `ask_owner` (the owner answers).
 - Usage is returned with every answer so pricing.py can count the day's spend.
+- `plan_step` is one turn of the owner's Telegram command (tasks.py): the model
+  may call the tools it is given (reading tools, or one final proposal);
+  tasks.py runs the loop and decides what each call may do.
 """
 import anthropic
 
@@ -69,6 +72,32 @@ class Brain:
                     "usage": {}, "model": model}
         text, problem = _text(response)
         return {"text": text, "problem": problem, "usage": _usage(response), "model": model}
+
+    async def plan_step(self, model, system, messages, tools):
+        """One turn of a tool-using conversation. Tool choice stays "auto" (forcing one is refused by
+        the newest models); the system prompt names the tools to end with."""
+        try:
+            response = await self.client.messages.create(
+                model=model, max_tokens=MAX_TOKENS, system=system, messages=messages, tools=tools,
+                output_config={"effort": "high"},
+            )
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
+            self.fatal = "The Anthropic API key was refused. Enter a working key on the settings page."
+            return {"content": [], "calls": [], "problem": "the Anthropic key was refused", "usage": {}, "model": model}
+        except (anthropic.NotFoundError, anthropic.BadRequestError) as err:
+            return {"content": [], "calls": [], "problem": f"the request was refused ({err.status_code})", "usage": {}, "model": model}
+        except anthropic.APIError as err:
+            status = getattr(err, "status_code", None)
+            return {"content": [], "calls": [], "problem": f"the model could not be reached ({status or type(err).__name__})",
+                    "usage": {}, "model": model}
+        problem = None
+        if response.stop_reason == "refusal":
+            problem = "the model declined to answer"
+        elif response.stop_reason == "max_tokens":
+            problem = "the model's answer was cut off"
+        calls = [(b.id, b.name, b.input) for b in response.content if getattr(b, "type", None) == "tool_use"]
+        # The content goes back unchanged on the next turn (thinking blocks included).
+        return {"content": response.content, "calls": calls, "problem": problem, "usage": _usage(response), "model": model}
 
     async def decide_chat(self, model, system, user_text):
         return await self._ask(model, system, user_text, CHAT_SCHEMA, "medium")

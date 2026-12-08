@@ -17,7 +17,7 @@ const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const { noticeFor, sendPlan, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
 const { safeSend } = require('../telegramHtml');
 
-const SOURCES = ['chat', 'scan', 'catch_up', 'system'];
+const SOURCES = ['chat', 'scan', 'catch_up', 'system', 'command'];
 const OUTCOMES = ['decided', 'filtered', 'budget_reached', 'error'];
 const ACTIONS = ['reply', 'post_hiring', 'ask_owner', 'silent'];
 const KEY = /^[A-Za-z0-9:_-]{1,120}$/;
@@ -76,9 +76,72 @@ function cleanTier(t) {
   return out;
 }
 
-function cleanDraft(draft) {
+// The owner's HIRING caption (recruiter-assistant/hiring.py), checked again here: the only link is the
+// recruiter's own profile, and every other line is the fixed template.
+const CAPTION = new RegExp([
+  '^Company driver - \\d{1,3} CPM\\n\\n',
+  "[A-Z][A-Z &#x;0-9'-]{0,120}\\n",
+  '\\d{1,2}(\\.\\d)? yrs of exp\\n\\n',
+  '<a href="(https://t\\.me/[A-Za-z][A-Za-z0-9_]{3,31}|tg://user\\?id=\\d{1,18})">3rd party\'s referral</a>$',
+].join(''));
+
+/**
+ * Migration 0123: a HIRING post the owner commanded. Kept only when it goes to
+ * the HIRING chat set on the page right now, from a chat id, with at most 10
+ * message ids, and the caption is exactly the template.
+ */
+function cleanHiring(h, settings) {
+  if (!h || typeof h !== 'object') return null;
+  const to = String(h.to ?? '');
+  const from = String(h.from_chat ?? '');
+  if (!CHAT_ID.test(to) || !CHAT_ID.test(from) || to !== String(settings?.hiringChatId || '')) return null;
+  const groups = (Array.isArray(h.groups) ? h.groups : [])
+    .map((g) => (Array.isArray(g) ? g.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []))
+    .filter((g) => g.length);
+  const count = groups.reduce((n, g) => n + g.length, 0);
+  if (!groups.length || groups.length > 2 || count > 10) return null;
+  const caption = String(h.caption || '');
+  if (!CAPTION.test(caption)) return null;
+  const recruiter = h.recruiter && typeof h.recruiter === 'object' ? h.recruiter : {};
+  if (!/^[1-9]\d{0,18}$/.test(String(recruiter.id ?? ''))) return null;
+  return {
+    to,
+    toTitle: text(h.toTitle, 200) || '',
+    from_chat: from,
+    fromTitle: text(h.fromTitle, 200) || '',
+    fromUsername: text(h.fromUsername, 64) || '',
+    groups,
+    caption,
+    // What a reader sees, derived from the caption that is sent (never taken on trust): the preview
+    // shows exactly this, and the outbox looks for it after a timeout.
+    captionText: caption.replace(/<a href="[^"]*">([^<]*)<\/a>/, '$1').replace(/&#x27;/g, "'"),
+    tag: text(h.tag, 300) || '',
+    recruiter: { id: String(recruiter.id), name: text(recruiter.name, 120) || '', username: text(recruiter.username, 64) || '' },
+    driver: text(h.driver, 90) || '',
+  };
+}
+
+/** Thumbnails for the owner's preview: passed to the bot, never stored. */
+function cleanPreviews(list) {
+  const out = [];
+  for (const p of Array.isArray(list) ? list.slice(0, 10) : []) {
+    const id = Number(p?.messageId);
+    const data = typeof p?.jpeg === 'string' && p.jpeg.length <= 140000 && /^[A-Za-z0-9+/=]+$/.test(p.jpeg) ? p.jpeg : null;
+    if (Number.isInteger(id) && id > 0 && data) out.push({ messageId: id, data: Buffer.from(data, 'base64') });
+  }
+  return out;
+}
+
+function cleanDraft(draft, settings = null) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
   const out = {};
+  if (draft.hiring !== undefined) {
+    const hiring = cleanHiring(draft.hiring, settings);
+    if (!hiring) throw new WorkerEventError('hiring');
+    out.hiring = hiring;
+    out.command = text(draft.command, 500) || '';
+    return out;
+  }
   if (Array.isArray(draft.messages)) out.messages = draft.messages.slice(0, 5).map((m) => text(m, 500));
   if (MESSAGE_ID.test(String(draft.message_id ?? ''))) out.message_id = Number(draft.message_id);
   if (/^[1-9]\d{0,18}$/.test(String(draft.author_id ?? ''))) out.author_id = String(draft.author_id);
@@ -96,7 +159,7 @@ function cleanDraft(draft) {
 }
 
 /** @returns {object} the event ready for the store; throws WorkerEventError. */
-function validate(body, mode) {
+function validate(body, mode, settings = null) {
   const b = body || {};
   if (!KEY.test(String(b.eventKey || ''))) throw new WorkerEventError('eventKey');
   if (!SOURCES.includes(b.source)) throw new WorkerEventError('source');
@@ -116,7 +179,7 @@ function validate(body, mode) {
     messageIds: ids,
     outcome: b.outcome,
     action: b.action || null,
-    draft: cleanDraft(b.draft),
+    draft: cleanDraft(b.draft, settings),
     reason: text(b.reason, 1000),
     model: text(b.model, 100),
     inputTokens: count(b.inputTokens),
@@ -145,16 +208,43 @@ async function tellOwner(telegram, ownerTelegramId, message, replyMarkup = null)
 }
 
 /**
+ * The thumbnails of a HIRING post, in the owner's private chat, before its
+ * preview. They pass through memory only. Never throws.
+ * @returns {Promise<boolean>} whether they were shown
+ */
+async function showPictures(telegram, ownerTelegramId, previews) {
+  if (!telegram || !ownerTelegramId || !previews.length) return false;
+  try {
+    if (previews.length === 1) {
+      await telegram.sendPhoto(ownerTelegramId, { source: previews[0].data }, { caption: `#${previews[0].messageId}` });
+    } else {
+      await telegram.sendMediaGroup(ownerTelegramId, previews.map((p) => ({
+        type: 'photo', media: { source: p.data }, caption: `#${p.messageId}`,
+      })));
+    }
+    return true;
+  } catch (err) {
+    console.warn(`[RA] could not show the pictures (${err?.response?.error_code || err?.code || 'error'})`);
+    return false;
+  }
+}
+
+/**
  * Record one reported decision and tell the owner when it is worth telling.
  * @returns {Promise<{inserted: boolean, notified: boolean}>}
  */
 async function recordWorkerEvent(body, { telegram } = {}) {
   const settings = await settingsStore.getSettings();
-  const event = validate(body, settings.mode);
+  const event = validate(body, settings.mode, settings);
   const { inserted, event: stored } = await eventsStore.recordEvent(event);
   if (!inserted) return { inserted: false, notified: false };
   const plan = sendPlan(stored, settings.autoMinConfidence);
-  const message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts, autoMinConfidence: settings.autoMinConfidence });
+  let message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts, autoMinConfidence: settings.autoMinConfidence });
+  // Migration 0123: the pictures of a HIRING post first, then the notice with its buttons.
+  if (message && stored.draft?.hiring) {
+    const shown = await showPictures(telegram, settings.ownerTelegramId, cleanPreviews(body?.previews));
+    if (!shown) message += '\n\n(The pictures could not be shown here: check the message numbers in the chat.)';
+  }
   // "Ask me first" (and "auto" when not sure): the draft goes out with ✅ / ✖,
   // and only a draft the owner was actually shown can wait for an answer (a
   // notice that did not arrive leaves it 'recorded', which is never sent).

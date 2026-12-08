@@ -27,8 +27,9 @@ class FakeHub:
         items, self.inbox_items = self.inbox_items, {"messages": []}
         return items
 
-    async def answer(self, message_id, text, change):
+    async def answer(self, message_id, text, change, choices=None):
         self.answers.append((message_id, text, change))
+        self.choices = choices
 
     async def record(self, event):
         self.records.append(event)

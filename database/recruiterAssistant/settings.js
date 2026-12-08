@@ -106,6 +106,8 @@ function shape(row) {
     approvalMinutes: row?.approval_minutes ?? 120,
     autoMinConfidence: row?.auto_min_confidence ?? 85,
     cascadeTrial: Boolean(row?.cascade_trial),
+    hiringChatId: row?.hiring_chat_id ? String(row.hiring_chat_id) : null,
+    hiringTagText: row?.hiring_tag_text || '',
     telegramInfo: row?.telegram_info || null,
     contacts: Array.isArray(row?.contacts) ? row.contacts : [],
     telegramInfoAt: row?.telegram_info_at || null,
@@ -162,6 +164,7 @@ async function updateSettings(patch = {}, adminId = null) {
             owner_telegram_id = $15::bigint, owner_verified_at = $16, notify_drafts = $17,
             max_percent_pay = $19, max_fee_usd = $20, hourly_send_cap = $21, approval_minutes = $22,
             scan_folder_id = $23, contacts = $24::jsonb, auto_min_confidence = $25, cascade_trial = $26,
+            hiring_chat_id = $27::bigint, hiring_tag_text = $28,
             updated_at = NOW(), updated_by = $18
       WHERE id = 1
       RETURNING *`,
@@ -173,6 +176,7 @@ async function updateSettings(patch = {}, adminId = null) {
       next.ownerTelegramId, next.ownerVerifiedAt, next.notifyDrafts, adminId,
       next.maxPercentPay, next.maxFeeUsd, next.hourlySendCap, next.approvalMinutes,
       next.scanFolderId, JSON.stringify(next.contacts || []), next.autoMinConfidence, next.cascadeTrial,
+      next.hiringChatId, next.hiringTagText || '',
     ],
   );
   invalidateCache();

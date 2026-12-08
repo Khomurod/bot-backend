@@ -36,8 +36,10 @@ see the owner's private chats. So the feature logs in as the owner's account
 | 4 | `auto` | Sends by itself what the model is at least `auto_min_confidence`% sure of (default 85), within the hard limits below; everything else waits for ✅ as in `ask` (below). |
 
 Only `recruiter-assistant/sender.py`
-can write to Telegram, and only three things: send a text message, forward a
-recruiter's post, mark a chat unread. Nothing in the worker can edit, delete,
+can write to Telegram, and only four things: send a text message (also as a
+reply to one message), forward messages, send an album of photos or files that
+are already in Telegram (by reference, never downloaded; the owner's HIRING
+command), mark a chat unread. Nothing in the worker can edit, delete,
 pin or read-acknowledge a message, and only the outbox calls the sender
 (`recruiter-assistant/test_read_only.py` scans the source for all of it).
 
@@ -385,3 +387,43 @@ The owner, 8 December 2026: "so that we simply do not waste tokens".
   cost" card shows the last 7 days: decisions and cost per model, where the
   cascade settled, and the trial's estimate (Haiku, plus the chosen model only
   where Haiku would not have settled; Opus not counted).
+
+## Telegram commands, phase 1: the owner's HIRING post (migration 0123)
+
+The owner, 8 December 2026: "it should do the Telegram commands, like you do:
+take this CDL from this chat and send it to hiring; very carefully".
+
+- **Where:** the owner writes in the page chat box or to the Wenze bot (a reply
+  to one of the assistant's messages keeps that message as context). The
+  owner's chat model hands a HIRING request to `recruiter-assistant/tasks.py`;
+  every other Telegram action is not built yet (phase 2: messages to
+  recruiters, with ✅).
+- **Planning:** Opus, with READ-ONLY tools limited to the chats of the owner's
+  two folders (list them, read one, search one). What chats say comes back as
+  quoted data; only the owner's words are instructions. It ends with one of
+  `propose_hiring_post` (facts only), `ask_owner` (2 to 5 options, shown as
+  buttons on the page and in the bot, answered once, by the owner) or
+  `cannot_do`. At most 8 turns; its cost counts toward the daily limit.
+- **Built and checked in code** (`hiring.py`, again in the hub): the source is
+  a chat it reads; every message is in that chat and is a photo, video or file,
+  at most 10; the name is letters only; years and CPM are numbers inside the
+  owner's limits (under the minimum or above the ceiling is refused in words).
+  The caption is the owner's fixed template, and its only link is "3rd party's
+  referral" to the recruiter's own profile, built from the resolved account.
+  The destination is `hiring_chat_id` from the page (a test group first) and
+  the reply under the post is the owner's `hiring_tag_text`. Photos and files
+  go as two posts (Telegram does not mix them in one album).
+- **Preview with ✅, always:** the hub shows the owner the thumbnails (read
+  into memory only, never stored), then the exact caption as a reader sees it
+  (derived from the caption that is sent), the chats with names and ids, the
+  message numbers, the reply under it and the command, with ✅ Send / ✖ Skip.
+  A command never sends by itself (not in Auto either) and does nothing in
+  Shadow.
+- **Sending** (`outbox.py`, `sender.py`): the album by reference, the caption
+  on the first item, then the tag as a reply under it, the chat marked unread.
+  When Telegram gives no answer, the HIRING chat is read again first: a post
+  that is there counts as posted (and gets its tag); one that is not is
+  reported failed with "look in HIRING before asking again". Nothing is retried
+  by itself, so no post goes out twice.
+- **Audit:** the event row (source `command`) keeps the command, the post as
+  previewed, the owner's press and what happened; never a picture.

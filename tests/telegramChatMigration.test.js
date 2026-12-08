@@ -61,6 +61,8 @@ const NOT_DESTINATIONS = Object.freeze({
     'read by the Recruiter Assistant through the owner Telegram account, never sent to by the bot, which is usually not in these groups; the owner edits the list on Settings → Recruiter Assistant',
   'recruiter_assistant_settings.watch_chat_ids':
     'read by the Recruiter Assistant through the owner Telegram account, never sent to by the bot; the owner edits the list on Settings → Recruiter Assistant',
+  'recruiter_assistant_settings.hiring_chat_id':
+    'posted to by the Recruiter Assistant through the owner Telegram account on the owner\'s command (migration 0123), never by the bot; the owner sets it on Settings → Recruiter Assistant',
 });
 
 test('every chat-id column in a *_settings table is a destination or has a stated reason not to be', () => {

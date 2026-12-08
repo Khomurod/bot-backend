@@ -108,6 +108,30 @@ function registerRecruiterAssistantHandlers(bot, {
   });
 
   // Stage 3: ✅ Send / ✖ Skip on a draft (services/recruiterAssistant/approvals.js).
+  // A question the assistant asked back (migration 0123): the owner's option.
+  bot.action(conversation.CHOICE_PATTERN, async (ctx) => {
+    let out = { text: 'Something went wrong, so nothing was chosen.' };
+    const m = conversation.CHOICE_PATTERN.exec(ctx.callbackQuery?.data || '');
+    try {
+      out = await conversation.choose({
+        id: m[1],
+        n: Number(m[2]),
+        telegram: ctx.telegram,
+        bot: { telegramUserId: ctx.from?.id, chatType: ctx.chat?.type, messageId: ctx.callbackQuery?.message?.message_id },
+      });
+    } catch (err) {
+      console.error('[RA] choice button failed:', err?.code || err?.message || String(err));
+    }
+    if (out.ok) {
+      try {
+        await ctx.editMessageText(`${ctx.callbackQuery?.message?.text || ''}\n\n• ${out.text}`.slice(0, 4000));
+      } catch { /* too old or unchanged */ }
+    }
+    try {
+      await ctx.answerCbQuery(String(out.text || '').slice(0, 200));
+    } catch { /* too old to answer */ }
+  });
+
   bot.action(approvals.CALLBACK_PATTERN, async (ctx) => {
     let out = { text: 'Something went wrong, so nothing changed.', alert: true };
     try {
