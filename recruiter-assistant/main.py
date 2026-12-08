@@ -1,0 +1,117 @@
+"""Recruiter Assistant worker — started and supervised by the hub (index.js).
+
+Stage 1: READ ONLY. Logs in as the owner's Telegram account, reads the watched
+chats, decides with Claude what the owner would answer, and records it through
+the hub, which tells the owner. Sends nothing to Telegram.
+docs/architecture/recruiter-assistant.md.
+
+Exit codes: 78 = a configuration problem no restart can fix (the hub does not
+restart it); anything else = restart with backoff.
+"""
+import asyncio
+import sys
+
+import config as cfg
+import schedule
+from bursts import Debouncer
+from hub import Hub, HubError
+from pipeline import Pipeline
+
+EXIT_CONFIG = 78
+SETTLE_SECONDS = 6
+TICK_SECONDS = 60
+FOLDER_REFRESH_SECONDS = 600
+HEARTBEAT_SECONDS = 300
+
+
+def log(message):
+    print(message, flush=True)
+
+
+async def every(seconds, fn, name):
+    while True:
+        try:
+            await fn()
+        except Exception as err:  # noqa: BLE001 - a failed pass is retried on the next one
+            log(f"[RA] {name} failed: {type(err).__name__}: {err}")
+        await asyncio.sleep(seconds)
+
+
+async def report_fatal(hub, kind, reason):
+    """Tell the owner once a day, through the hub, why the worker stopped."""
+    day = schedule.local_date(schedule.utcnow(), "America/Chicago")
+    try:
+        await hub.record({
+            "eventKey": f"{kind}:{day}", "source": "system", "outcome": "error",
+            "reason": reason, "messageIds": [],
+        })
+    except HubError as err:
+        log(f"[RA] could not report the problem to the hub: {err}")
+
+
+async def run(conf):
+    # Imported here so a missing package is a clear start-up error, not an import-time crash.
+    from brain import Brain
+    from telegram_io import LoginInvalid, TelegramReader
+
+    hub = Hub(conf.hub_url, conf.token)
+    reader = TelegramReader(conf.api_id, conf.api_hash, conf.session)
+    try:
+        await reader.start()
+    except LoginInvalid:
+        await report_fatal(hub, "login", "The Telegram login of the Recruiter Assistant no longer works. "
+                           "Make a new one with the login helper and save it on the settings page.")
+        return EXIT_CONFIG
+
+    brain = Brain(conf.anthropic_key)
+    pipeline = Pipeline(reader, brain, hub, log=log)
+    await pipeline.load()
+    await pipeline.refresh_folder()
+    debouncer = Debouncer(SETTLE_SECONDS, pipeline.on_chat_quiet, log=log)
+
+    async def on_incoming(chat_id):
+        if chat_id in pipeline.watched_ids():
+            debouncer.poke(chat_id)
+
+    reader.on_incoming(on_incoming)
+    stopped = {"code": 1}
+
+    async def tick():
+        await pipeline.tick()
+        if brain.fatal:
+            await report_fatal(hub, "model", brain.fatal)
+            stopped["code"] = EXIT_CONFIG
+            await reader.stop()
+
+    async def heartbeat():
+        await hub.heartbeat({**pipeline.status(), "pendingChats": debouncer.pending(),
+                             "connected": reader.client.is_connected()})
+
+    tasks = [
+        asyncio.ensure_future(every(TICK_SECONDS, tick, "tick")),
+        asyncio.ensure_future(every(FOLDER_REFRESH_SECONDS, pipeline.refresh_folder, "folder refresh")),
+        asyncio.ensure_future(every(HEARTBEAT_SECONDS, heartbeat, "heartbeat")),
+    ]
+    log(f"[RA] started, read only: {len(pipeline.watched_ids())} chats watched, {len(pipeline.scan_ids())} groups scanned")
+    try:
+        await reader.run_until_disconnected()
+    finally:
+        for task in tasks:
+            task.cancel()
+    return stopped["code"]
+
+
+def main():
+    try:
+        conf = cfg.load()
+    except cfg.ConfigError as err:
+        log(f"[RA] configuration problem: {err}")
+        return EXIT_CONFIG
+    try:
+        return asyncio.run(run(conf))
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

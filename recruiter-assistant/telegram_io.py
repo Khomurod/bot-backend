@@ -1,0 +1,133 @@
+"""The owner's Telegram account, READ ONLY. The only file that imports Telethon.
+
+Stage 1 of docs/architecture/recruiter-assistant.md: this module can connect,
+read chats and listen for new messages. It has NO function that sends,
+forwards, edits, deletes, pins or marks anything as read — reading history
+with get_messages leaves the owner's unread counters exactly as they were.
+test_read_only.py scans every file in this folder for those calls.
+
+The login is a Telethon StringSession made once by login.py for a separate
+device ("Wenze Recruiter Assistant" in the owner's Telegram → Devices).
+"""
+from telethon import TelegramClient, events, utils
+from telethon.sessions import StringSession
+from telethon.tl.functions.messages import GetDialogFiltersRequest
+from telethon.tl.types import User
+
+from chat_message import ChatMessage
+
+DEVICE = {
+    "device_model": "Wenze Recruiter Assistant",
+    "system_version": "server",
+    "app_version": "1.0",
+}
+
+
+class LoginInvalid(Exception):
+    """The saved session no longer logs in (revoked, or used somewhere else)."""
+
+
+def _media_label(message):
+    if getattr(message, "sticker", None):
+        return "sticker"
+    if getattr(message, "voice", None):
+        return "voice message"
+    if getattr(message, "photo", None):
+        return "photo"
+    if getattr(message, "video", None):
+        return "video"
+    if getattr(message, "document", None):
+        name = getattr(getattr(message, "file", None), "name", None)
+        return f"document: {name}" if name else "document"
+    return ""
+
+
+class TelegramReader:
+    def __init__(self, api_id, api_hash, session, *, flood_sleep_threshold=120):
+        self.client = TelegramClient(
+            StringSession(session),
+            int(api_id),
+            api_hash,
+            flood_sleep_threshold=flood_sleep_threshold,
+            **DEVICE,
+        )
+        self.me_id = None
+        self.me_username = None
+
+    async def start(self):
+        await self.client.connect()
+        if not await self.client.is_user_authorized():
+            raise LoginInvalid("the Telegram session is not logged in")
+        me = await self.client.get_me()
+        self.me_id = me.id
+        self.me_username = (me.username or "").lower() or None
+        # A StringSession carries no entity cache: one pass over the dialogs lets
+        # every chat id below be resolved without asking Telegram per message.
+        await self.client.get_dialogs()
+
+    def _convert(self, message):
+        sender = getattr(message, "sender", None)
+        text = message.message or ""
+        mentions = bool(self.me_username) and f"@{self.me_username}" in text.lower()
+        return ChatMessage(
+            id=message.id,
+            chat_id=message.chat_id,
+            text=text,
+            from_owner=bool(message.out),
+            sender_id=message.sender_id,
+            sender_name=utils.get_display_name(sender) if sender else "",
+            date=message.date,
+            media=_media_label(message),
+            reply_to=getattr(message, "reply_to_msg_id", None),
+            mentions_owner=mentions,
+        )
+
+    @staticmethod
+    def _real(messages):
+        # Service messages (joins, pins, title changes) are not conversation.
+        return [m for m in messages if getattr(m, "action", None) is None]
+
+    async def folder_peer_ids(self, folder_id):
+        """The chats listed in one Telegram folder, as marked ids."""
+        if not folder_id:
+            return set()
+        result = await self.client(GetDialogFiltersRequest())
+        filters = getattr(result, "filters", result) or []
+        for f in filters:
+            if getattr(f, "id", None) != folder_id:
+                continue
+            peers = list(getattr(f, "include_peers", None) or []) + list(getattr(f, "pinned_peers", None) or [])
+            return {utils.get_peer_id(p) for p in peers}
+        return set()
+
+    async def chat_info(self, chat_id):
+        entity = await self.client.get_entity(chat_id)
+        return {"title": utils.get_display_name(entity), "is_private": isinstance(entity, User)}
+
+    async def newest_id(self, chat_id):
+        found = await self.client.get_messages(chat_id, limit=1)
+        return found[0].id if found else 0
+
+    async def messages_after(self, chat_id, min_id, limit=100):
+        """Messages newer than `min_id`, oldest first."""
+        found = await self.client.get_messages(chat_id, min_id=int(min_id), limit=limit)
+        return [self._convert(m) for m in reversed(self._real(found))]
+
+    async def history(self, chat_id, limit=20):
+        """The last `limit` messages, oldest first."""
+        found = await self.client.get_messages(chat_id, limit=limit)
+        return [self._convert(m) for m in reversed(self._real(found))]
+
+    def on_incoming(self, handler):
+        """Call `handler(chat_id)` for every incoming message in any chat."""
+
+        async def _on_new(event):
+            await handler(event.chat_id)
+
+        self.client.add_event_handler(_on_new, events.NewMessage(incoming=True))
+
+    async def run_until_disconnected(self):
+        await self.client.run_until_disconnected()
+
+    async def stop(self):
+        await self.client.disconnect()

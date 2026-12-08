@@ -1,0 +1,22 @@
+"""One Telegram message, as the rest of the worker sees it. Pure.
+
+Built by telegram_io.py from Telethon's objects, so nothing past that file
+knows Telethon exists — which is what lets the tests run without it.
+"""
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Optional
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    id: int
+    chat_id: int
+    text: str = ""
+    from_owner: bool = False
+    sender_id: Optional[int] = None
+    sender_name: str = ""
+    date: Optional[datetime] = None
+    media: str = ""
+    reply_to: Optional[int] = None
+    mentions_owner: bool = False

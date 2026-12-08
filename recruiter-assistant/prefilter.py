@@ -1,0 +1,114 @@
+"""Drop driver offers that clearly break a hard rule, before any model is paid.
+
+Pure. Applied to posts in the scanned groups only (a private conversation
+goes to the model whole). CONSERVATIVE BY DESIGN: a post is dropped only when
+its words say so plainly ("lease", "35%", "SAP step 3", "1 year exp");
+anything unclear is kept and left to the model, because a good driver
+silently dropped costs more than one extra model call.
+
+Limits come from the settings (max CPM, minimum experience, age limit);
+nothing about a specific recruiter or group is written here.
+"""
+import re
+
+_FLAGS = re.IGNORECASE
+
+LEASE = re.compile(
+    r"\blease(?:[\s-]*(?:purchase|to[\s-]*own|op(?:erator)?|driver))?\b|\bowner[\s-]*op(?:erator)?s?\b"
+    r"|\bo\s*/\s*o\b|\bown(?:ing)?\s+(?:his|her|their|a)?\s*(?:own\s+)?authority\b",
+    _FLAGS,
+)
+PERCENT_PAY = re.compile(r"\b(?:1[5-9]|[2-4]\d)\s?%", _FLAGS)
+FIXED_PAY = re.compile(
+    r"\$\s?\d[\d,]*(?:\.\d+)?\s*(?:/|per\s+|a\s+)\s*(?:week|wk|day|month)\b"
+    r"|\b(?:fixed|flat|guaranteed)\s+(?:pay|salary|weekly|rate)\b|\bweekly\s+salary\b",
+    _FLAGS,
+)
+SAP_MENTION = re.compile(r"\bsap\b", _FLAGS)
+SAP_CLEAN = re.compile(
+    r"\bno\s+sap\b|\bsap\s*[:\-]?\s*(?:no|none|clean|n/?a)\b|\bsap\b[^.\n]{0,25}\b(?:complet|done|finish|passed|cleared)",
+    _FLAGS,
+)
+AMAZON = re.compile(r"\bamazon\b|\brelay\s+loads?\b", _FLAGS)
+NO_AMAZON = re.compile(r"\bno\s+amazon\b|\bnot\s+amazon\b", _FLAGS)
+ONLY_OTHER_TRAILER = re.compile(
+    r"\b(?:reefer|flatbed|tanker|car\s*hauler|hopper|step\s*deck)\s+only\b"
+    r"|\bonly\s+(?:reefer|flatbed|tanker|car\s*hauler|hopper|step\s*deck)\b",
+    _FLAGS,
+)
+LOCAL_ONLY = re.compile(r"\bhome\s+daily\b|\blocal\s+only\b|\bonly\s+local\b", _FLAGS)
+
+# "85 cpm", "0.90/mile", "90 cents per mile", "cpm: 88"
+CPM_CENTS = re.compile(r"\b(\d{2,3}(?:\.\d+)?)\s*(?:c\b|cents?\b)?\s*(?:cpm|c/m|per\s+mile|/\s*mile|a\s+mile)\b", _FLAGS)
+CPM_LABEL = re.compile(r"\bcpm\s*[:\-=]?\s*\$?\s*(\d(?:\.\d+)?|\d{2,3})\b", _FLAGS)
+CPM_DOLLARS = re.compile(r"\$?\s*\b(0?\.\d{2})\s*(?:cpm|/\s*mile|per\s+mile|a\s+mile)\b", _FLAGS)
+
+# "2 years exp", "experience: 1.5 yrs", "6 months of experience", "exp 1y"
+EXP_NEAR = re.compile(
+    r"(?:\bexp(?:erience)?\b[^\n\d]{0,20}(\d{1,2}(?:\.\d)?)\s*\+?\s*(years?|yrs?|y\b|months?|mos?\b))"
+    r"|(?:(\d{1,2}(?:\.\d)?)\s*\+?\s*(years?|yrs?|y\b|months?|mos?\b)[^\n\d]{0,20}\bexp(?:erience)?\b)",
+    _FLAGS,
+)
+AGE = re.compile(r"\bage\s*[:\-]?\s*(\d{2})\b|\b(\d{2})\s*(?:y/?o|years?\s+old)\b", _FLAGS)
+
+
+def _cpm_values(text):
+    values = []
+    for m in CPM_CENTS.finditer(text):
+        values.append(float(m.group(1)))
+    for m in CPM_LABEL.finditer(text):
+        raw = float(m.group(1))
+        values.append(raw * 100 if raw < 5 else raw)
+    for m in CPM_DOLLARS.finditer(text):
+        values.append(float(m.group(1)) * 100)
+    # 20-200 cents a mile is a pay rate; anything else is another number near "mile".
+    return [v for v in values if 20 <= v <= 200]
+
+
+def _experience_years(text):
+    found = []
+    for m in EXP_NEAR.finditer(text):
+        number = m.group(1) or m.group(3)
+        unit = (m.group(2) or m.group(4) or "").lower()
+        if number is None:
+            continue
+        value = float(number)
+        found.append(value / 12 if unit.startswith("m") else value)
+    return found
+
+
+def _ages(text):
+    ages = []
+    for m in AGE.finditer(text):
+        ages.append(int(m.group(1) or m.group(2)))
+    return [a for a in ages if 18 <= a <= 99]
+
+
+def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=65):
+    """Plain-words reasons this post breaks a hard rule; an empty list keeps it."""
+    text = str(text or "")
+    reasons = []
+    if LEASE.search(text):
+        reasons.append("lease or owner-operator")
+    if PERCENT_PAY.search(text):
+        reasons.append("asks a percentage of gross")
+    if FIXED_PAY.search(text):
+        reasons.append("asks fixed pay")
+    if SAP_MENTION.search(text) and not SAP_CLEAN.search(text):
+        reasons.append("SAP not completed")
+    if AMAZON.search(text) and not NO_AMAZON.search(text):
+        reasons.append("Amazon loads")
+    if ONLY_OTHER_TRAILER.search(text):
+        reasons.append("wants another trailer type only")
+    if LOCAL_ONLY.search(text):
+        reasons.append("local or home daily")
+    cpms = _cpm_values(text)
+    if cpms and min(cpms) > float(max_cpm):
+        reasons.append(f"asks more than {int(max_cpm)} CPM")
+    years = _experience_years(text)
+    if years and max(years) < float(min_years):
+        reasons.append(f"less than {min_years:g} years of experience")
+    ages = _ages(text)
+    if ages and min(ages) > int(max_age):
+        reasons.append(f"older than {int(max_age)}")
+    return reasons

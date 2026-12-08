@@ -1,0 +1,69 @@
+"""The worker's only way to keep anything: the hub's internal routes.
+
+Like the leads worker, this process has no database access. Settings,
+cursors and decisions go through /api/internal/recruiter-assistant/* on
+127.0.0.1, with the token the hub generated when it spawned this process.
+Standard library only (urllib in a thread), so nothing here needs installing.
+"""
+import asyncio
+import json
+import urllib.error
+import urllib.request
+
+PREFIX = "/api/internal/recruiter-assistant"
+
+
+class HubError(Exception):
+    pass
+
+
+class Hub:
+    def __init__(self, base_url, token, timeout=15):
+        self.base_url = base_url.rstrip("/")
+        self.token = token
+        self.timeout = timeout
+
+    def _call(self, method, path, body=None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.base_url}{PREFIX}{path}",
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json", "X-RA-Token": self.token},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - loopback only
+                raw = response.read().decode("utf-8")
+        except urllib.error.HTTPError as err:
+            raise HubError(f"{method} {path} answered {err.code}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as err:
+            raise HubError(f"{method} {path} failed: {type(err).__name__}") from None
+        return json.loads(raw) if raw else {}
+
+    async def _request(self, method, path, body=None, attempts=1):
+        last = None
+        for attempt in range(attempts):
+            try:
+                return await asyncio.to_thread(self._call, method, path, body)
+            except HubError as err:
+                last = err
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(2 * (attempt + 1))
+        raise last
+
+    async def settings(self):
+        return await self._request("GET", "/settings", attempts=2)
+
+    async def cursors(self):
+        return (await self._request("GET", "/cursors", attempts=2)).get("cursors", {})
+
+    async def advance_cursor(self, chat_id, message_id):
+        out = await self._request("PUT", "/cursors", {"chatId": str(chat_id), "lastMessageId": str(message_id)}, attempts=3)
+        return out.get("lastMessageId")
+
+    async def record(self, event):
+        # Safe to retry: the hub stores each event_key once.
+        return await self._request("POST", "/events", event, attempts=3)
+
+    async def heartbeat(self, status):
+        return await self._request("POST", "/heartbeat", status)
