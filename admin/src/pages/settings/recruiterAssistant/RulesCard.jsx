@@ -8,24 +8,34 @@ export default function RulesCard({ settings, busy, save }) {
   const [maxCpm, setMaxCpm] = useState(String(settings.maxCpm));
   const [minYears, setMinYears] = useState(String(settings.minExperienceYears));
   const [maxAge, setMaxAge] = useState(String(settings.maxDriverAge));
+  const [maxPercent, setMaxPercent] = useState(String(settings.maxPercentPay ?? 0));
+  const [maxFee, setMaxFee] = useState(String(settings.maxFeeUsd ?? 0));
   useEffect(() => {
     setRules(settings.rulesText || "");
     setMaxCpm(String(settings.maxCpm));
     setMinYears(String(settings.minExperienceYears));
     setMaxAge(String(settings.maxDriverAge));
-  }, [settings.rulesText, settings.maxCpm, settings.minExperienceYears, settings.maxDriverAge]);
+    setMaxPercent(String(settings.maxPercentPay ?? 0));
+    setMaxFee(String(settings.maxFeeUsd ?? 0));
+  }, [settings.rulesText, settings.maxCpm, settings.minExperienceYears, settings.maxDriverAge,
+    settings.maxPercentPay, settings.maxFeeUsd]);
 
-  const numbersOk = /^\d{2,3}$/.test(maxCpm) && /^\d{1,2}(\.\d)?$/.test(minYears) && /^\d{2}$/.test(maxAge);
+  const numbersOk = /^\d{2,3}$/.test(maxCpm) && /^\d{1,2}(\.\d)?$/.test(minYears) && /^\d{2}$/.test(maxAge)
+    && /^\d{1,2}$/.test(maxPercent) && Number(maxPercent) <= 50 && /^\d{1,4}$/.test(maxFee) && Number(maxFee) <= 5000;
   const changed = rules !== (settings.rulesText || "")
     || maxCpm !== String(settings.maxCpm)
     || minYears !== String(settings.minExperienceYears)
-    || maxAge !== String(settings.maxDriverAge);
+    || maxAge !== String(settings.maxDriverAge)
+    || maxPercent !== String(settings.maxPercentPay ?? 0)
+    || maxFee !== String(settings.maxFeeUsd ?? 0);
 
   const submit = () => save({
     rulesText: rules,
     maxCpm: Number(maxCpm),
     minExperienceYears: Number(minYears),
     maxDriverAge: Number(maxAge),
+    maxPercentPay: Number(maxPercent),
+    maxFeeUsd: Number(maxFee),
   }, "Saved. The assistant uses the new rules within a minute.");
 
   return (
@@ -59,6 +69,16 @@ export default function RulesCard({ settings, busy, save }) {
           <label htmlFor="ra-age">Oldest driver age</label>
           <input id="ra-age" className="form-input" style={{ maxWidth: 100 }} inputMode="numeric" value={maxAge}
             disabled={busy} onChange={(e) => setMaxAge(e.target.value.replace(/[^\d]/g, ""))} />
+        </div>
+        <div className="form-group">
+          <label htmlFor="ra-percent">Highest % of gross (0 = CPM only)</label>
+          <input id="ra-percent" className="form-input" style={{ maxWidth: 100 }} inputMode="numeric" value={maxPercent}
+            disabled={busy} onChange={(e) => setMaxPercent(e.target.value.replace(/[^\d]/g, ""))} />
+        </div>
+        <div className="form-group">
+          <label htmlFor="ra-fee">Highest recruiter fee it may agree to, $ (0 = never, always &quot;checking&quot;)</label>
+          <input id="ra-fee" className="form-input" style={{ maxWidth: 100 }} inputMode="numeric" value={maxFee}
+            disabled={busy} onChange={(e) => setMaxFee(e.target.value.replace(/[^\d]/g, ""))} />
         </div>
       </div>
       <button className="btn btn-primary" disabled={busy || !numbersOk || !changed} onClick={submit}>Save</button>

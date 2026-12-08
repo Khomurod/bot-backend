@@ -50,7 +50,10 @@ class PrefilterTest(unittest.TestCase):
         cases = {
             "Lease driver, 6 yrs exp": "lease or owner-operator",
             "Owner operator looking for a carrier": "lease or owner-operator",
-            "CDL A, wants 32% of gross": "asks a percentage of gross",
+            "CDL A, wants 32% of gross": "asks more than 30% of gross",
+            "W2 legal driver, 5 years exp": "W2",
+            "Driver with his wife as a passenger": "wants a passenger",
+            "Comes with a small dog, 6 yrs exp": "wants a pet on the truck",
             "Wants $1800/week fixed": "asks fixed pay",
             "Driver in SAP step 3, 4 yrs experience": "SAP not completed",
             "Only Amazon relay loads": "Amazon loads",
@@ -59,7 +62,7 @@ class PrefilterTest(unittest.TestCase):
             "Experience: 1.5 years, OTR": "less than 2 years of experience",
             "8 months of experience": "less than 2 years of experience",
             "Asking 0.92/mile, 4 yrs exp": "asks more than 85 CPM",
-            "Age: 67, 20 years exp": "older than 65",
+            "Age: 62, 20 years exp": "older than 60",
         }
         for text, reason in cases.items():
             with self.subTest(text=text):
@@ -67,7 +70,11 @@ class PrefilterTest(unittest.TestCase):
 
     def test_completed_sap_and_no_amazon_are_not_dropped(self):
         self.assertEqual(self.drop("SAP completed last year, 3 years exp"), [])
-        self.assertEqual(self.drop("No SAP, no Amazon, 4 years exp"), [])
+        self.assertEqual(self.drop("No SAP, no Amazon, no pets, no passengers, 4 years exp"), [])
+
+    def test_a_percentage_up_to_the_limit_is_kept(self):
+        self.assertEqual(self.drop("asking 28% of gross, 4 years exp"), [])
+        self.assertIn("asks a percentage of gross", self.drop("asking 28% of gross", max_percent=0))
 
     def test_limits_come_from_the_settings(self):
         self.assertEqual(self.drop("asking 90 cpm", max_cpm=95), [])
@@ -85,10 +92,18 @@ class GuardsTest(unittest.TestCase):
         self.assertEqual(guards.problems(["checking"]), [])
         self.assertEqual(guards.problems(["Company driver: 80 CPM", "2+ yrs exp, no SAP"]), [])
 
-    def test_money_is_never_named(self):
+    def test_money_is_never_named_by_default(self):
         for text in ("we can do $500", "500 dollars ok", "1.5k is fine", "usd 700"):
             with self.subTest(text=text):
                 self.assertIn("names an amount of money", guards.problems([text]))
+
+    def test_a_fee_up_to_the_owners_limit_passes_and_more_is_held(self):
+        self.assertEqual(guards.problems(["$600 works bro, if qualified"], max_fee_usd=700), [])
+        self.assertEqual(guards.problems(["700 dollars ok"], max_fee_usd=700), [])
+        self.assertIn("names more than $700", guards.problems(["we can do $750"], max_fee_usd=700))
+        self.assertIn("names more than $700", guards.problems(["1.5k is fine"], max_fee_usd=700))
+        self.assertIn("names more than $700", guards.problems(["$2500 ($250 for 10 weeks)"], max_fee_usd=700))
+        self.assertEqual(guards.problems(["10k miles a month"], max_fee_usd=0), [])
 
     def test_cpm_above_the_ceiling_is_held(self):
         self.assertIn("offers more than 85 CPM", guards.problems(["we can do 90 cpm"]))

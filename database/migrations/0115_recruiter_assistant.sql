@@ -51,8 +51,13 @@ CREATE TABLE IF NOT EXISTS recruiter_assistant_settings (
   rules_text               TEXT NOT NULL DEFAULT '',
   -- The hard limits the code enforces whatever the rules text says.
   max_cpm                  INTEGER NOT NULL DEFAULT 85,
+  -- Percentage of gross a driver may ask (0 = CPM only).
+  max_percent_pay          INTEGER NOT NULL DEFAULT 30,
   min_experience_years     NUMERIC(4, 1) NOT NULL DEFAULT 2,
-  max_driver_age           INTEGER NOT NULL DEFAULT 65,
+  max_driver_age           INTEGER NOT NULL DEFAULT 60,
+  -- The highest recruiter's fee, in dollars, it may agree to without asking
+  -- (0 = never: a fee is only ever answered "checking").
+  max_fee_usd              INTEGER NOT NULL DEFAULT 0,
   -- The one person drafts go to and the only one obeyed: a Telegram USER id.
   owner_telegram_id        BIGINT,
   owner_verified_at        TIMESTAMPTZ,
@@ -73,6 +78,8 @@ CREATE TABLE IF NOT EXISTS recruiter_assistant_settings (
   CONSTRAINT recruiter_assistant_settings_max_cpm CHECK (max_cpm BETWEEN 40 AND 150),
   CONSTRAINT recruiter_assistant_settings_min_years CHECK (min_experience_years BETWEEN 0 AND 10),
   CONSTRAINT recruiter_assistant_settings_max_age CHECK (max_driver_age BETWEEN 40 AND 90),
+  CONSTRAINT recruiter_assistant_settings_max_percent CHECK (max_percent_pay BETWEEN 0 AND 50),
+  CONSTRAINT recruiter_assistant_settings_max_fee CHECK (max_fee_usd BETWEEN 0 AND 5000),
   CONSTRAINT recruiter_assistant_settings_owner CHECK (owner_telegram_id IS NULL OR owner_telegram_id > 0),
   CONSTRAINT recruiter_assistant_settings_folder CHECK (watch_folder_id IS NULL OR watch_folder_id > 0),
   CONSTRAINT recruiter_assistant_settings_rules_size CHECK (char_length(rules_text) <= 40000),

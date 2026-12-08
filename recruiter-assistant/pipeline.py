@@ -93,6 +93,9 @@ class Pipeline:
     def budget_ok(self):
         return pricing.budget_left(self.spent_today, self.settings.get("dailyBudgetUsd")) > 0
 
+    def _limits(self):
+        return {"max_cpm": self.settings.get("maxCpm") or 85, "max_fee_usd": self.settings.get("maxFeeUsd") or 0}
+
     def _lock(self, chat_id):
         return self._locks.setdefault(chat_id, asyncio.Lock())
 
@@ -187,7 +190,7 @@ class Pipeline:
         if answer.get("problem"):
             decision = decisions.ask_owner(f"Not sure what to do: {answer['problem']}.")
         else:
-            decision = decisions.finalize_chat(answer.get("text"), max_cpm=self.settings.get("maxCpm") or 85)
+            decision = decisions.finalize_chat(answer.get("text"), **self._limits())
         await self._record(source, chat_id, info, [m.id for m in new], "decided", decision, answer, cost)
         await self._advance(chat_id, newest.id)
 
@@ -216,7 +219,9 @@ class Pipeline:
         dropped = Counter()
         kept = []
         for post in candidates:
-            reasons = prefilter.reasons_to_drop(post.text, s.get("maxCpm") or 85, s.get("minExperienceYears") or 2, s.get("maxDriverAge") or 65)
+            reasons = prefilter.reasons_to_drop(
+                post.text, max_cpm=s.get("maxCpm") or 85, min_years=s.get("minExperienceYears") or 2,
+                max_age=s.get("maxDriverAge") or 60, max_percent=s.get("maxPercentPay") or 0)
             if reasons:
                 dropped.update(reasons)
             else:
@@ -238,7 +243,7 @@ class Pipeline:
             self.log(f"[RA] scan of {chat_id} postponed: {answer['problem']}")
             return
         try:
-            matches = [] if answer.get("problem") else decisions.finalize_scan(answer.get("text"), [p.id for p in kept], s.get("maxCpm") or 85)
+            matches = [] if answer.get("problem") else decisions.finalize_scan(answer.get("text"), [p.id for p in kept], **self._limits())
         except decisions.ParseError as err:
             matches = []
             answer = {**answer, "problem": str(err)}

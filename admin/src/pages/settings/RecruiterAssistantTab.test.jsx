@@ -24,7 +24,8 @@ const SETTINGS = {
   mode: "off", paused: false, timezone: "America/Chicago",
   schedule: { mon: DAY, tue: DAY, wed: DAY, thu: DAY, fri: DAY, sat: DAY, sun: DAY },
   model: "claude-sonnet-5-5", dailyBudgetUsd: 5, scanIntervalMinutes: 30, scanChatIds: [], watchFolderId: null,
-  watchChatIds: [], rulesText: "", maxCpm: 85, minExperienceYears: 2, maxDriverAge: 65, ownerTelegramId: null,
+  watchChatIds: [], rulesText: "", maxCpm: 85, minExperienceYears: 2, maxDriverAge: 60, maxPercentPay: 30,
+  maxFeeUsd: 0, ownerTelegramId: null,
   ownerVerifiedAt: null, notifyDrafts: true,
   credentials: { telegramApiId: false, telegramApiHash: false, telegramSession: false, anthropicKey: false, canStore: true, unreadable: false },
 };

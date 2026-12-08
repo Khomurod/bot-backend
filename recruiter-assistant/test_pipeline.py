@@ -61,7 +61,7 @@ class FakeHub:
         self.s = {"mode": "shadow", "paused": False, "schedule": DAILY, "timezone": "America/Chicago",
                   "model": "claude-sonnet-5-5", "dailyBudgetUsd": 5, "watchFolderId": 3, "watchChatIds": [],
                   "scanChatIds": [str(SCAN)], "rulesText": "rules", "maxCpm": 85, "minExperienceYears": 2,
-                  "maxDriverAge": 65, "spentTodayUsd": 0, "scanIntervalMinutes": 30, **settings}
+                  "maxDriverAge": 60, "maxPercentPay": 30, "maxFeeUsd": 0, "spentTodayUsd": 0, "scanIntervalMinutes": 30, **settings}
         self.cursor_store = {}
         self.events = []
 

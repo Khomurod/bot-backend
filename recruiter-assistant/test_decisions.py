@@ -25,6 +25,10 @@ class FinalizeChatTest(unittest.TestCase):
         self.assertEqual(decisions.finalize_chat(answer(action="send_money"))["action"], "ask_owner")
         self.assertEqual(decisions.finalize_chat("[1, 2]")["action"], "ask_owner")
 
+    def test_a_fee_within_the_owners_limit_stands(self):
+        self.assertEqual(decisions.finalize_chat(answer(messages=["$600 works bro, if qualified"]), max_fee_usd=700)["action"], "reply")
+        self.assertEqual(decisions.finalize_chat(answer(messages=["$800 ok"]), max_fee_usd=700)["action"], "ask_owner")
+
     def test_a_guard_holds_a_draft_and_keeps_it_for_the_owner(self):
         d = decisions.finalize_chat(answer(messages=["we can do $600"]))
         self.assertEqual(d["action"], "ask_owner")
@@ -58,14 +62,18 @@ class FinalizeScanTest(unittest.TestCase):
 
 
 class PromptsTest(unittest.TestCase):
-    SETTINGS = {"rulesText": "OWNER RULES HERE", "maxCpm": 85, "minExperienceYears": 2, "maxDriverAge": 65}
+    SETTINGS = {"rulesText": "OWNER RULES HERE", "maxCpm": 85, "minExperienceYears": 2, "maxDriverAge": 60,
+                "maxPercentPay": 30, "maxFeeUsd": 700}
 
     def test_the_owners_rules_carry_the_cache_breakpoint_and_limits_are_filled(self):
         blocks = prompts.system_blocks(self.SETTINGS, "chat")
         self.assertNotIn("cache_control", blocks[0])
         self.assertEqual(blocks[1]["cache_control"], {"type": "ephemeral"})
         self.assertIn("OWNER RULES HERE", blocks[1]["text"])
-        self.assertIn("more than 85 CPM", blocks[0]["text"])
+        self.assertIn("more than 85 CPM or more than 30% of gross", blocks[0]["text"])
+        self.assertIn("up to and including $700", blocks[0]["text"])
+        no_fee = prompts.system_blocks({**self.SETTINGS, "maxFeeUsd": 0}, "chat")[0]["text"]
+        self.assertIn('the only answer is "checking"', no_fee)
         self.assertNotIn("{", blocks[0]["text"])
 
     def test_quoted_text_cannot_close_the_tags(self):

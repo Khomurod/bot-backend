@@ -72,7 +72,7 @@ def ask_owner(reason, messages=None):
     return {"action": "ask_owner", "messages": list(messages or []), "reason": reason, "held_by": []}
 
 
-def finalize_chat(text, max_cpm=85):
+def finalize_chat(text, max_cpm=85, max_fee_usd=0):
     """The decision to record for a conversation, from the model's raw text."""
     try:
         data = _load(text)
@@ -88,7 +88,7 @@ def finalize_chat(text, max_cpm=85):
     except (TypeError, ValueError):
         confidence = 0
     if action in SENDING_ACTIONS:
-        held = guards.problems(messages, max_cpm=max_cpm)
+        held = guards.problems(messages, max_cpm=max_cpm, max_fee_usd=max_fee_usd)
         if held:
             decision = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages)
             decision["held_by"] = held
@@ -98,7 +98,7 @@ def finalize_chat(text, max_cpm=85):
     return {"action": action, "messages": messages, "reason": reason, "held_by": []}
 
 
-def finalize_scan(text, allowed_ids, max_cpm=85):
+def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
     """The posts worth writing to the recruiter about, each with its draft.
 
     A match on a post that was not in the batch is ignored: the model may only
@@ -121,7 +121,7 @@ def finalize_scan(text, allowed_ids, max_cpm=85):
         seen.add(message_id)
         messages = _strings(item.get("messages"))
         reason = str(item.get("reason") or "").strip()[:500]
-        held = guards.problems(messages, max_cpm=max_cpm)
+        held = guards.problems(messages, max_cpm=max_cpm, max_fee_usd=max_fee_usd)
         if held:
             match = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages)
             match["held_by"] = held

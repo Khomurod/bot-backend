@@ -116,19 +116,28 @@ written in the source, the tests or this document.
 ## Deciding: rules first, the model second, rules again
 
 1. **Pre-filter, no model** (`recruiter-assistant/prefilter.py`): a post that
-   names lease / owner-operator, percentage or fixed pay, an open SAP program,
-   Amazon loads, more than the CPM ceiling, less than the minimum experience or
-   more than the age limit is dropped before anything is paid for.
+   names lease / owner-operator, W2, fixed pay, a percentage above the limit,
+   an open SAP program, Amazon loads, a passenger or a pet, more than the CPM
+   ceiling, less than the minimum experience or more than the age limit is
+   dropped before anything is paid for.
 2. **The model** (the owner's choice of Claude model, Sonnet by default) gets
    the owner's rules text and the chat, and must answer in a fixed JSON shape
    with one action from a closed list: `reply`, `post_hiring`, `ask_owner`,
    `silent`. Anything else, unparseable output or a refusal becomes
    `ask_owner`. Low confidence becomes `ask_owner`.
 3. **Guards, no model** (`recruiter-assistant/guards.py`), on every message it
-   would send: at most three short messages; no dollar amount (a recruiter's
-   fee is only ever answered "checking"); no CPM above the ceiling; nothing
-   that looks like a card number, an SSN or a password. A failed guard turns
-   the decision into `ask_owner` with the reason.
+   would send: at most three short messages; no dollar amount above
+   `max_fee_usd` (the recruiter's fee the owner lets it agree to on its own;
+   0, the default, means no amount at all and a fee is only ever answered
+   "checking"); no CPM above the ceiling; nothing that looks like a card
+   number, an SSN or a password; no link. A failed guard turns the decision
+   into `ask_owner` with the reason.
+
+The limits (CPM ceiling, highest percentage of gross, minimum experience, age
+limit, highest fee) are settings, checked by code whatever the rules text says.
+The owner's rules change (December 2026 alone: percentage pay up to 30%, age
+limit 60, fees up to $700 agreed without asking), and each change is one field
+on the page, not a release.
 4. In `shadow` the result is recorded and, when `notify_drafts` is on, sent to
    the owner privately: the chat, the recruiter's words, what it would send and
    why.

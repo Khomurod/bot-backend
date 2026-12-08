@@ -6,7 +6,8 @@ its words say so plainly ("lease", "35%", "SAP step 3", "1 year exp");
 anything unclear is kept and left to the model, because a good driver
 silently dropped costs more than one extra model call.
 
-Limits come from the settings (max CPM, minimum experience, age limit);
+Limits come from the settings (max CPM, max percentage of gross, minimum
+experience, age limit);
 nothing about a specific recruiter or group is written here.
 """
 import re
@@ -18,7 +19,7 @@ LEASE = re.compile(
     r"|\bo\s*/\s*o\b|\bown(?:ing)?\s+(?:his|her|their|a)?\s*(?:own\s+)?authority\b",
     _FLAGS,
 )
-PERCENT_PAY = re.compile(r"\b(?:1[5-9]|[2-4]\d)\s?%", _FLAGS)
+PERCENT_PAY = re.compile(r"\b(1[5-9]|[2-6]\d)\s?%", _FLAGS)
 FIXED_PAY = re.compile(
     r"\$\s?\d[\d,]*(?:\.\d+)?\s*(?:/|per\s+|a\s+)\s*(?:week|wk|day|month)\b"
     r"|\b(?:fixed|flat|guaranteed)\s+(?:pay|salary|weekly|rate)\b|\bweekly\s+salary\b",
@@ -37,6 +38,11 @@ ONLY_OTHER_TRAILER = re.compile(
     _FLAGS,
 )
 LOCAL_ONLY = re.compile(r"\bhome\s+daily\b|\blocal\s+only\b|\bonly\s+local\b", _FLAGS)
+W2 = re.compile(r"\bw[\s-]?2\b", _FLAGS)
+PASSENGER = re.compile(r"\b(?:passengers?|riders?|co-?rider)\b", _FLAGS)
+NO_PASSENGER = re.compile(r"\bno\s+(?:passengers?|riders?)\b|\bwithout\s+(?:a\s+)?(?:passengers?|riders?)\b", _FLAGS)
+PET = re.compile(r"\b(?:pets?|dogs?|cats?|puppy)\b", _FLAGS)
+NO_PET = re.compile(r"\bno\s+(?:pets?|dogs?|cats?)\b|\bwithout\s+(?:a\s+)?(?:pets?|dogs?|cats?)\b", _FLAGS)
 
 # "85 cpm", "0.90/mile", "90 cents per mile", "cpm: 88"
 CPM_CENTS = re.compile(r"\b(\d{2,3}(?:\.\d+)?)\s*(?:c\b|cents?\b)?\s*(?:cpm|c/m|per\s+mile|/\s*mile|a\s+mile)\b", _FLAGS)
@@ -84,14 +90,15 @@ def _ages(text):
     return [a for a in ages if 18 <= a <= 99]
 
 
-def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=65):
+def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30):
     """Plain-words reasons this post breaks a hard rule; an empty list keeps it."""
     text = str(text or "")
     reasons = []
     if LEASE.search(text):
         reasons.append("lease or owner-operator")
-    if PERCENT_PAY.search(text):
-        reasons.append("asks a percentage of gross")
+    percents = [int(m.group(1)) for m in PERCENT_PAY.finditer(text)]
+    if percents and min(percents) > int(max_percent):
+        reasons.append(f"asks more than {int(max_percent)}% of gross" if max_percent else "asks a percentage of gross")
     if FIXED_PAY.search(text):
         reasons.append("asks fixed pay")
     if SAP_MENTION.search(text) and not SAP_CLEAN.search(text):
@@ -102,6 +109,12 @@ def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=65):
         reasons.append("wants another trailer type only")
     if LOCAL_ONLY.search(text):
         reasons.append("local or home daily")
+    if W2.search(text):
+        reasons.append("W2")
+    if PASSENGER.search(text) and not NO_PASSENGER.search(text):
+        reasons.append("wants a passenger")
+    if PET.search(text) and not NO_PET.search(text):
+        reasons.append("wants a pet on the truck")
     cpms = _cpm_values(text)
     if cpms and min(cpms) > float(max_cpm):
         reasons.append(f"asks more than {int(max_cpm)} CPM")

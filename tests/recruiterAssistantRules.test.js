@@ -43,6 +43,10 @@ test('numbers have limits; the model must be one of the list; the zone must exis
   assert.match(rules.validatePatch({ maxCpm: 200 }).error, /between 40 and 150/);
   assert.match(rules.validatePatch({ scanIntervalMinutes: 2.5 }).error, /must be a number/);
   assert.equal(rules.validatePatch({ minExperienceYears: 1.5 }).values.minExperienceYears, 1.5);
+  assert.equal(rules.validatePatch({ maxFeeUsd: 700 }).values.maxFeeUsd, 700);
+  assert.match(rules.validatePatch({ maxFeeUsd: 9000 }).error, /between 0 and 5000/);
+  assert.equal(rules.validatePatch({ maxPercentPay: 0 }).values.maxPercentPay, 0);
+  assert.match(rules.validatePatch({ maxPercentPay: 60 }).error, /between 0 and 50/);
   assert.match(rules.validatePatch({ model: 'gpt-5' }).error, /listed Claude models/);
   assert.match(rules.validatePatch({ timezone: 'Mars/Base' }).error, /Unknown time zone/);
   assert.match(rules.validatePatch({ ownerTelegramId: '-100123' }).error, /user id/);

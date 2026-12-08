@@ -41,6 +41,8 @@ function workerView(s, spentTodayUsd) {
     maxCpm: s.maxCpm,
     minExperienceYears: s.minExperienceYears,
     maxDriverAge: s.maxDriverAge,
+    maxPercentPay: s.maxPercentPay,
+    maxFeeUsd: s.maxFeeUsd,
     spentTodayUsd,
   };
 }
