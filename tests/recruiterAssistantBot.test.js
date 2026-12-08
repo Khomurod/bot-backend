@@ -91,3 +91,33 @@ test('the handlers never throw and always answer a press', async () => {
   assert.equal(answers.length, 1);
   assert.match(answers[0][0], /nothing changed/);
 });
+
+test('✅ / ✖ never throws, shows the new state on the notice and always answers', async () => {
+  const actions = [];
+  const bot = { command: () => {}, action: (pattern, fn) => actions.push({ pattern, fn }) };
+  const fakeApprovals = {
+    CALLBACK_PATTERN: /^rasd:(\d{1,18}):([yn])$/,
+    press: async ({ data }) => (data.endsWith(':y') ? { text: 'Approved', status: 'approved' } : Promise.reject(new Error('db'))),
+  };
+  registerRecruiterAssistantHandlers(bot, { control: control, approvals: fakeApprovals });
+  const approval = actions.find((a) => a.pattern.source.startsWith('^rasd'));
+  assert.ok(approval, 'the ✅ / ✖ handler is registered');
+  const edits = [];
+  const answers = [];
+  const ctx = (data) => ({
+    from: { id: 777 }, chat: { type: 'private' },
+    callbackQuery: { data, message: { message_id: 501, text: 'Recruiter Assistant: send this?\n• hi' } },
+    editMessageText: async (t) => edits.push(t), answerCbQuery: async (t) => answers.push(t),
+  });
+  const errors = console.error;
+  console.error = () => {};
+  try {
+    await approval.fn(ctx('rasd:5:y'));
+    await approval.fn(ctx('rasd:5:n'));
+  } finally {
+    console.error = errors;
+  }
+  assert.match(edits[0], /Status: ✅ Approved: sending/);
+  assert.equal(edits.length, 1, 'a failed press edits nothing');
+  assert.deepEqual(answers, ['Approved', 'Something went wrong, so nothing changed.']);
+});

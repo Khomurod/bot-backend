@@ -13,7 +13,8 @@
 
 const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
-const { noticeFor } = require('../../lib/recruiterAssistant/messages');
+const approvalsStore = require('../../database/recruiterAssistant/approvals');
+const { noticeFor, needsApproval, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
 const { safeSend } = require('../telegramHtml');
 
 const SOURCES = ['chat', 'scan', 'catch_up', 'system'];
@@ -84,12 +85,16 @@ function validate(body, mode) {
   };
 }
 
-/** Send the owner a private message. Never throws; true when it went out. */
-async function tellOwner(telegram, ownerTelegramId, message) {
+/**
+ * Send the owner a private message. Never throws.
+ * @returns {Promise<object|false>} Telegram's message when it went out, false when not
+ */
+async function tellOwner(telegram, ownerTelegramId, message, replyMarkup = null) {
   if (!telegram || !ownerTelegramId || !message) return false;
+  const extra = { link_preview_options: { is_disabled: true }, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) };
   try {
-    await safeSend(() => telegram.sendMessage(ownerTelegramId, message, { link_preview_options: { is_disabled: true } }), { maxAttempts: 3 });
-    return true;
+    const sent = await safeSend(() => telegram.sendMessage(ownerTelegramId, message, extra), { maxAttempts: 3 });
+    return sent || true;
   } catch (err) {
     const code = err?.response?.error_code || err?.code || 'error';
     console.warn(`[RA] could not message the owner (${code})`);
@@ -108,9 +113,17 @@ async function recordWorkerEvent(body, { telegram } = {}) {
   if (!inserted) return { inserted: false, notified: false };
   const message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts });
   if (!message) return { inserted: true, notified: false };
-  const notified = await tellOwner(telegram, settings.ownerTelegramId, message);
-  if (notified) await eventsStore.markOwnerNotified(stored.id).catch(() => {});
-  return { inserted: true, notified };
+  // "Ask me first": the draft goes out with ✅ / ✖, and only a draft the owner
+  // was actually shown can wait for an answer (a notice that did not arrive
+  // leaves it 'recorded', which is never sent).
+  const asking = needsApproval(stored);
+  const sent = await tellOwner(telegram, settings.ownerTelegramId, message, asking ? approvalKeyboard(stored.id) : null);
+  if (!sent) return { inserted: true, notified: false };
+  await eventsStore.markOwnerNotified(stored.id).catch(() => {});
+  if (asking && Number.isInteger(sent.message_id)) {
+    await approvalsStore.markAwaiting(stored.id, settings.ownerTelegramId, sent.message_id);
+  }
+  return { inserted: true, notified: true };
 }
 
 module.exports = { WorkerEventError, validate, recordWorkerEvent, tellOwner };

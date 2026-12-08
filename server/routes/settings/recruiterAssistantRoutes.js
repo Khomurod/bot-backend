@@ -31,7 +31,7 @@ const TEST_TEXT = '✅ The Recruiter Assistant will write to you here: what it w
 const PATCH_FIELDS = [
   'mode', 'paused', 'timezone', 'schedule', 'model', 'dailyBudgetUsd', 'scanIntervalMinutes',
   'scanChatIds', 'watchFolderId', 'watchChatIds', 'rulesText', 'maxCpm', 'minExperienceYears',
-  'maxDriverAge', 'maxPercentPay', 'maxFeeUsd', 'ownerTelegramId', 'notifyDrafts',
+  'maxDriverAge', 'maxPercentPay', 'maxFeeUsd', 'hourlySendCap', 'approvalMinutes', 'ownerTelegramId', 'notifyDrafts',
 ];
 
 function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, worker = workerService }) {

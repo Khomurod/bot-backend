@@ -1,0 +1,160 @@
+'use strict';
+
+/**
+ * Recruiter Assistant "Ask me first" (migration 0116): a decision's way from
+ * the owner's ✅ to Telegram. docs/architecture/recruiter-assistant.md → Stage 3.
+ *
+ * EVERY MOVE IS A CONDITIONAL UPDATE on `status`, so a double press, a
+ * redelivered callback or a retried worker request changes nothing twice:
+ *   awaiting → approved | rejected | expired     (the owner's press, or time)
+ *   approved → sending                           (one worker claim per row)
+ *   sending  → sent | failed | stale             (what happened)
+ */
+
+const { query } = require('../pool');
+
+function shape(row) {
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    createdAt: row.created_at,
+    mode: row.mode,
+    source: row.source,
+    chatId: row.chat_id ? String(row.chat_id) : null,
+    chatTitle: row.chat_title,
+    messageIds: (row.message_ids || []).map(String),
+    outcome: row.outcome,
+    action: row.action,
+    draft: row.draft,
+    reason: row.reason,
+    status: row.status,
+    ownerChatId: row.owner_chat_id ? String(row.owner_chat_id) : null,
+    ownerMessageId: row.owner_message_id ? Number(row.owner_message_id) : null,
+    decidedAt: row.decided_at,
+    sentAt: row.sent_at,
+    sendError: row.send_error,
+  };
+}
+
+async function getEvent(id) {
+  const { rows } = await query('SELECT * FROM recruiter_assistant_events WHERE id = $1', [id]);
+  return shape(rows[0]);
+}
+
+/** The owner was shown this draft with the buttons. */
+async function markAwaiting(id, ownerChatId, ownerMessageId) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = 'awaiting', owner_chat_id = $2::bigint, owner_message_id = $3
+      WHERE id = $1 AND status = 'recorded'
+      RETURNING *`,
+    [id, String(ownerChatId), ownerMessageId],
+  );
+  return shape(rows[0]);
+}
+
+/**
+ * The owner's press. Only an `awaiting` row moves; one older than
+ * `approvalMinutes` becomes `expired` instead of approved.
+ * @returns {Promise<object|null>} the row after the move, null when it had already moved
+ */
+async function decide(id, approve, approvalMinutes) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = CASE WHEN created_at < NOW() - make_interval(mins => $3) THEN 'expired'
+                          WHEN $2 THEN 'approved' ELSE 'rejected' END,
+            decided_at = NOW()
+      WHERE id = $1 AND status = 'awaiting'
+      RETURNING *`,
+    [id, Boolean(approve), Number(approvalMinutes)],
+  );
+  return shape(rows[0]);
+}
+
+/**
+ * Drafts nobody answered in time, and approvals no worker picked up in time
+ * (it was off): a draft that old is no longer what the owner approved.
+ * @returns the rows, so their buttons can be taken off.
+ */
+async function expireOld(approvalMinutes) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = 'expired', decided_at = NOW()
+      WHERE (status = 'awaiting' AND created_at < NOW() - make_interval(mins => $1))
+         OR (status = 'approved' AND decided_at < NOW() - make_interval(mins => $1))
+      RETURNING *`,
+    [Number(approvalMinutes)],
+  );
+  return rows.map(shape);
+}
+
+/** Decisions sent in the last hour (the owner's hourly cap). */
+async function sentLastHour() {
+  const { rows } = await query(
+    "SELECT COUNT(*)::int AS n FROM recruiter_assistant_events WHERE status = 'sent' AND sent_at > NOW() - INTERVAL '1 hour'",
+  );
+  return rows[0]?.n || 0;
+}
+
+/**
+ * Claim up to `limit` approved rows for the worker, oldest approval first.
+ * SKIP LOCKED + the status move make a row claimable exactly once.
+ */
+async function claimApproved(limit) {
+  const n = Math.max(0, Math.min(10, Number(limit) || 0));
+  if (!n) return [];
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = 'sending', claimed_at = NOW()
+      WHERE id IN (
+        SELECT id FROM recruiter_assistant_events
+         WHERE status = 'approved'
+         ORDER BY decided_at, id
+         LIMIT $1
+         FOR UPDATE SKIP LOCKED)
+      RETURNING *`,
+    [n],
+  );
+  return rows.map(shape);
+}
+
+/** What the worker did with a claimed row. Only a `sending` row moves. */
+async function finishSend(id, outcome, error = null) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = $2,
+            sent_at = CASE WHEN $2 = 'sent' THEN NOW() ELSE sent_at END,
+            send_error = $3
+      WHERE id = $1 AND status = 'sending'
+      RETURNING *`,
+    [id, outcome, error ? String(error).slice(0, 300) : null],
+  );
+  return shape(rows[0]);
+}
+
+/**
+ * Rows a stopped worker left `sending` for too long are given back to the
+ * owner as `failed`: it is unknown whether they went out, so they are never
+ * sent again by themselves.
+ */
+async function failAbandoned(minutes = 15) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = 'failed', send_error = 'the worker stopped while sending; check the chat'
+      WHERE status = 'sending' AND claimed_at < NOW() - make_interval(mins => $1)
+      RETURNING *`,
+    [minutes],
+  );
+  return rows.map(shape);
+}
+
+module.exports = {
+  getEvent,
+  markAwaiting,
+  decide,
+  expireOld,
+  sentLastHour,
+  claimApproved,
+  finishSend,
+  failAbandoned,
+};

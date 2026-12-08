@@ -19,22 +19,32 @@ export default function HoursCard({ view, settings, busy, save }) {
   const [timezone, setTimezone] = useState(settings.timezone);
   const [model, setModel] = useState(settings.model);
   const [budget, setBudget] = useState(String(settings.dailyBudgetUsd));
+  const [cap, setCap] = useState(String(settings.hourlySendCap ?? 20));
+  const [wait, setWait] = useState(String(settings.approvalMinutes ?? 120));
   useEffect(() => {
     setRows(toRows(settings.schedule));
     setTimezone(settings.timezone);
     setModel(settings.model);
     setBudget(String(settings.dailyBudgetUsd));
-  }, [settings.schedule, settings.timezone, settings.model, settings.dailyBudgetUsd]);
+    setCap(String(settings.hourlySendCap ?? 20));
+    setWait(String(settings.approvalMinutes ?? 120));
+  }, [settings.schedule, settings.timezone, settings.model, settings.dailyBudgetUsd,
+    settings.hourlySendCap, settings.approvalMinutes]);
 
   const update = (i, patch) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const rowsOk = rows.every((r) => !r.on || (TIME.test(r.from) && TIME.test(r.to) && r.from < r.to));
   const budgetOk = /^\d{1,3}(\.\d{1,2})?$/.test(budget) && Number(budget) >= 1 && Number(budget) <= 100;
-  const ok = rowsOk && budgetOk && timezone.trim();
+  const capOk = /^\d{1,2}$/.test(cap) && Number(cap) >= 1 && Number(cap) <= 60;
+  const waitOk = /^\d{2,4}$/.test(wait) && Number(wait) >= 10 && Number(wait) <= 1440;
+  const ok = rowsOk && budgetOk && capOk && waitOk && timezone.trim();
 
   const submit = () => {
     const schedule = {};
     for (const r of rows) schedule[r.key] = r.on ? { from: r.from, to: r.to } : null;
-    save({ schedule, timezone: timezone.trim(), model, dailyBudgetUsd: Number(budget) }, "Saved.");
+    save({
+      schedule, timezone: timezone.trim(), model, dailyBudgetUsd: Number(budget),
+      hourlySendCap: Number(cap), approvalMinutes: Number(wait),
+    }, "Saved.");
   };
 
   return (
@@ -80,6 +90,18 @@ export default function HoursCard({ view, settings, busy, save }) {
           disabled={busy} onChange={(e) => setBudget(e.target.value.replace(/[^\d.]/g, ""))} />
         <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
           At the limit it stops asking Claude until tomorrow and tells you once.
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+        <div className="form-group">
+          <label htmlFor="ra-cap">Ask me first: at most this many sends an hour</label>
+          <input id="ra-cap" className="form-input" style={{ maxWidth: 100 }} inputMode="numeric" value={cap}
+            disabled={busy} onChange={(e) => setCap(e.target.value.replace(/[^\d]/g, ""))} />
+        </div>
+        <div className="form-group">
+          <label htmlFor="ra-wait">A draft waits for your ✅ (minutes)</label>
+          <input id="ra-wait" className="form-input" style={{ maxWidth: 100 }} inputMode="numeric" value={wait}
+            disabled={busy} onChange={(e) => setWait(e.target.value.replace(/[^\d]/g, ""))} />
         </div>
       </div>
       <button className="btn btn-primary" disabled={busy || !ok} onClick={submit}>Save</button>

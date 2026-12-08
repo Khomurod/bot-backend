@@ -3,6 +3,13 @@ import React from "react";
 const MODE_LABELS = {
   off: "Off",
   shadow: "Shadow: reads and drafts, sends nothing",
+  ask: "Ask me first: sends a draft only after your ✅",
+};
+
+const MODE_SAVED = {
+  off: "Switched off.",
+  shadow: "Shadow mode is on.",
+  ask: "Ask me first is on: drafts come to you in the Wenze bot with ✅ Send / ✖ Skip.",
 };
 
 function workerLine(worker) {
@@ -28,7 +35,7 @@ export default function StatusCard({ view, settings, busy, save }) {
           <label key={mode} style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <input type="radio" name="ra-mode" value={mode} checked={s.mode === mode}
               disabled={busy || (mode !== "off" && missing.length > 0)}
-              onChange={() => save({ mode }, mode === "off" ? "Switched off." : "Shadow mode is on.")} />
+              onChange={() => save({ mode }, MODE_SAVED[mode] || "Saved.")} />
             <span>{MODE_LABELS[mode] || mode}</span>
           </label>
         ))}

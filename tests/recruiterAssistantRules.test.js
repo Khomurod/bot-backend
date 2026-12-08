@@ -14,11 +14,13 @@ const { noticeFor, statusText, scheduleLine } = require('../lib/recruiterAssista
 const DAY = { from: '06:00', to: '21:00' };
 const WEEK = Object.fromEntries(rules.DAYS.map((d) => [d, DAY]));
 
-test('stage 1 accepts only Off and Shadow; Ask and Auto are refused in words', () => {
+test('Off, Shadow and Ask me first are accepted; Auto is refused in words until it is built', () => {
   assert.deepEqual(rules.validatePatch({ mode: 'shadow' }).values, { mode: 'shadow' });
-  for (const mode of ['ask', 'auto']) {
-    assert.match(rules.validatePatch({ mode }).error, /not built yet/);
-  }
+  assert.deepEqual(rules.validatePatch({ mode: 'ask' }).values, { mode: 'ask' });
+  assert.match(rules.validatePatch({ mode: 'auto' }).error, /not built yet/);
+  assert.equal(rules.validatePatch({ hourlySendCap: 20 }).values.hourlySendCap, 20);
+  assert.match(rules.validatePatch({ hourlySendCap: 61 }).error, /between 1 and 60/);
+  assert.match(rules.validatePatch({ approvalMinutes: 5 }).error, /between 10 and 1440/);
   assert.equal(rules.validatePatch({ mode: 'send_everything' }).error, 'Unknown mode.');
 });
 

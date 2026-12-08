@@ -1,10 +1,9 @@
-"""Stage 1 is READ ONLY: no file in this folder may call anything that writes
-to Telegram (docs/architecture/recruiter-assistant.md → Stages).
+"""Only sender.py may write to Telegram, and only what "Ask me first" needs
+(docs/architecture/recruiter-assistant.md → Stage 3).
 
-This is a scan of the source, on purpose: it fails the moment a sending call
-is added, whichever file it lands in, before anyone has to think about it.
-The stage that builds sending changes this test together with the mode that
-allows it.
+This is a scan of the source, on purpose: it fails the moment a writing call
+is added anywhere else, or a new kind of write (edit, delete, pin, read
+acknowledgement, log-out) is added even to sender.py.
 """
 import pathlib
 import re
@@ -20,16 +19,33 @@ FORBIDDEN = re.compile(
 )
 
 
+# The three writes "Ask me first" needs, allowed in sender.py and nowhere else.
+SENDER_ALLOWED = {"send_message", "forward_messages", "MarkDialogUnreadRequest"}
+USES_SENDER = re.compile(r"\bfrom sender import\b|\bimport sender\b|\bSender\(|\.(?:reply|opener)\(")
+
+
 class ReadOnlyTest(unittest.TestCase):
-    def test_no_file_can_write_to_telegram(self):
+    def test_only_sender_writes_and_only_the_allowed_calls(self):
         offenders = []
         for path in sorted(HERE.glob("*.py")):
-            if path.name == "test_read_only.py":
+            if path.name.startswith("test_"):
                 continue
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                if FORBIDDEN.search(line):
-                    offenders.append(f"{path.name}:{number}: {line.strip()}")
-        self.assertEqual(offenders, [], "stage 1 must not write to Telegram")
+                for m in FORBIDDEN.finditer(line):
+                    name = m.group(0)
+                    if path.name == "sender.py" and name in SENDER_ALLOWED:
+                        continue
+                    offenders.append(f"{path.name}:{number}: {name}")
+        self.assertEqual(offenders, [], "only sender.py writes, and only send / forward / mark unread")
+
+    def test_the_sender_is_called_only_by_the_outbox(self):
+        callers = []
+        for path in sorted(HERE.glob("*.py")):
+            if path.name.startswith("test_") or path.name in ("sender.py", "outbox.py", "main.py"):
+                continue
+            if USES_SENDER.search(path.read_text(encoding="utf-8")):
+                callers.append(path.name)
+        self.assertEqual(callers, [], "the pipeline decides; only the outbox sends what the owner approved")
 
     def test_the_scan_itself_catches_a_send(self):
         self.assertTrue(FORBIDDEN.search("await client.send_message(chat, 'hi')"))

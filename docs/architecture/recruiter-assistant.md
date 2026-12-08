@@ -29,21 +29,23 @@ see the owner's private chats. So the feature logs in as the owner's account
 
 | Stage | Mode | What it may do |
 |---|---|---|
-| 1 (this) | `off` | Nothing. The worker process is not started. |
-| 1 (this) | `shadow` | Read the watched chats, decide, and tell the owner what it **would** send. Sends nothing to anybody else. |
-| 3 (later) | `ask` | The same draft goes to the owner with ✅ / ✖; only the owner's ✅ sends it. |
+| 1 | `off` | Nothing. The worker process is not started. |
+| 1 | `shadow` | Read the watched chats, decide, and tell the owner what it **would** send. Sends nothing to anybody else. |
+| 3 | `ask` | The same draft goes to the owner with ✅ / ✖; only the owner's ✅ sends it (below). |
 | 4 (later) | `auto` | Sends by itself within the hard limits below. |
 
-`ask` and `auto` are in the table's CHECK so a later stage needs no migration,
-but **the settings rules refuse them until that stage is built**, and the
-stage-1 worker contains no code that can send, forward, edit or delete a
-Telegram message (`recruiter-assistant/test_read_only.py` scans its source).
+`auto` is in the table's CHECK so its stage needs no migration, but **the
+settings rules refuse it until it is built**. Only `recruiter-assistant/sender.py`
+can write to Telegram, and only three things: send a text message, forward a
+recruiter's post, mark a chat unread. Nothing in the worker can edit, delete,
+pin or read-acknowledge a message, and only the outbox calls the sender
+(`recruiter-assistant/test_read_only.py` scans the source for all of it).
 
 ## The shape: hands in Python, settings and records in the hub
 
 ```
 Telegram (owner's account)
-      ▲ read only in stage 1
+      ▲ reads; writes only what the owner approved (sender.py)
 recruiter-assistant/  (Python child of index.js, Telethon + Anthropic SDK)
       │  internal HTTP, 127.0.0.1 only, per-boot token
       ▼
@@ -164,13 +166,51 @@ on the page, not a release.
 ## Records and retention
 
 - `recruiter_assistant_events`: one row per decision (or skip), with the
-  action, the draft, the reason, the model and its cost. Kept 90 days
+  action, the draft, the reason, the model and its cost, and (stage 3) its
+  `status` on the way to Telegram. Kept 90 days
   (`services/operations/dataRetention.js`).
 - `recruiter_assistant_cursors`: the newest message handled per chat. Only ever
   moves forward.
 
-## Not in stage 1
+## Stage 3: "Ask me first" (migration 0116)
 
-Sending anything, ✅ / ✖ buttons on drafts, posting to HIRING, forwarding a
-recruiter's post, `mark_as_unread`, an hourly send cap. Each arrives with the
-stage that needs it, behind its own mode.
+The owner, 8 December 2026: between Shadow and Auto, a mode where a draft is
+sent only after the owner's ✅ on it.
+
+- **Which drafts ask:** a `reply` with messages, in mode `ask` (a reply in a
+  chat, or an opening message to a post's author from a scan). It is sent to
+  the owner whatever `notify_drafts` says, with ✅ Send / ✖ Skip, and only a
+  draft whose notice actually arrived can wait (`awaiting`); one that did not
+  stays `recorded`, which is never sent. **Posting to HIRING never asks yet**:
+  the notice says to post it by hand.
+- **A draft's life is one `status` column**, and every move is a conditional
+  UPDATE (`database/recruiterAssistant/approvals.js`), so a double press, a
+  redelivered callback or a retried worker request changes nothing twice:
+  `awaiting → approved | rejected | expired`, `approved → sending` (one claim
+  by the worker), `sending → sent | failed | stale`.
+- **Who may press:** only `owner_telegram_id`, in the private chat, on the very
+  message the draft was shown in (`owner_message_id`). Anyone else: nothing.
+- **Too late is too late:** a draft not answered within `approval_minutes`
+  (default 120), or approved but not picked up within that time (the worker
+  was off), expires. A claim a stopped worker left for 15 minutes comes back as
+  `failed`, never as sendable: it is unknown whether it went out.
+- **One last look before sending** (`recruiter-assistant/outbox.py`): a reply
+  is sent only if the chat's newest message is still the recruiter's message it
+  answers; if the owner answered meanwhile, or the recruiter wrote again, it is
+  `stale` and nothing is sent (the new message gets its own draft). An opening
+  message goes to the post's author: the first message, the forwarded post,
+  then the rest.
+- **Pacing and a cap:** a few seconds between messages; at most
+  `hourly_send_cap` drafts sent per hour (default 20); the worker asks for
+  approved drafts every 10 seconds, only in mode `ask` and not paused.
+- **After sending, the chat is marked unread**, so the owner still sees it as
+  new in the Telegram app (the owner's rule since 3 December 2026).
+- **The owner's notice says what happened:** the draft stays, the buttons go,
+  one line is added: approved, skipped, too late, sent, not sent and why, or
+  "the chat moved on". A failure is never retried by itself.
+
+## Not built yet
+
+Mode `auto` (stage 4), posting a driver's documents to HIRING with the
+recruiter's link and the Safety tag, and relaying Safety's answers from HIRING
+to the recruiter's chat. Each arrives with its own PR, behind its own switch.

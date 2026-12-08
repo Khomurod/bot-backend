@@ -65,5 +65,13 @@ class Hub:
         # Safe to retry: the hub stores each event_key once.
         return await self._request("POST", "/events", event, attempts=3)
 
+    async def approved(self):
+        """Stage 3: drafts the owner approved, each claimed for this worker once."""
+        return (await self._request("GET", "/approved")).get("items", [])
+
+    async def result(self, event_id, outcome, error=None):
+        # Safe to retry: only a draft still being sent moves.
+        return await self._request("POST", f"/events/{int(event_id)}/result", {"outcome": outcome, "error": error}, attempts=3)
+
     async def heartbeat(self, status):
         return await self._request("POST", "/heartbeat", status)

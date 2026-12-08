@@ -5,15 +5,17 @@ third-party recruiters. Python, a child process of `index.js`, started only
 while Settings → Recruiter Assistant is not Off.
 
 **Read [`docs/architecture/recruiter-assistant.md`](../docs/architecture/recruiter-assistant.md)
-before changing anything here.** Stage 1 is READ ONLY: no file in this folder
-may send, forward, edit, delete or mark anything in Telegram, and
-`test_read_only.py` fails the moment one does.
+before changing anything here.** Only `sender.py` writes to Telegram, and
+only what "Ask me first" needs (send a message, forward a post, mark a chat
+unread), called only by `outbox.py` for drafts the owner approved with ✅;
+`test_read_only.py` fails the moment anything else writes.
 
 | File | What it does |
 |---|---|
 | `main.py` | Entry point: start-up, the minute tick, the five-minute heartbeat |
 | `config.py` | The `RA_*` values the hub passes; exit 78 when one is missing |
-| `telegram_io.py` | The only file that imports Telethon; reading only |
+| `telegram_io.py` | Telethon, reading only |
+| `outbox.py`, `sender.py` | Stage 3: send what the owner approved, after a last look at the chat; the only writer |
 | `brain.py` | The only file that imports the Anthropic SDK; one question, structured answer |
 | `pipeline.py` | Read → pre-filter → ask → guard → record; schedule, budget, catch-up |
 | `prefilter.py`, `guards.py`, `decisions.py`, `prompts.py`, `schedule.py`, `pricing.py` | The pure rules |

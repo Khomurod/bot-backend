@@ -25,7 +25,7 @@ const SETTINGS = {
   schedule: { mon: DAY, tue: DAY, wed: DAY, thu: DAY, fri: DAY, sat: DAY, sun: DAY },
   model: "claude-sonnet-5-5", dailyBudgetUsd: 5, scanIntervalMinutes: 30, scanChatIds: [], watchFolderId: null,
   watchChatIds: [], rulesText: "", maxCpm: 85, minExperienceYears: 2, maxDriverAge: 60, maxPercentPay: 30,
-  maxFeeUsd: 0, ownerTelegramId: null,
+  maxFeeUsd: 0, hourlySendCap: 20, approvalMinutes: 120, ownerTelegramId: null,
   ownerVerifiedAt: null, notifyDrafts: true,
   credentials: { telegramApiId: false, telegramApiHash: false, telegramSession: false, anthropicKey: false, canStore: true, unreadable: false },
 };
@@ -33,7 +33,7 @@ const VIEW = {
   settings: SETTINGS,
   missing: ["Save the owner and send the test message.", "Enter the Anthropic API key."],
   models: [{ id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (recommended)" }],
-  availableModes: ["off", "shadow"],
+  availableModes: ["off", "shadow", "ask"],
   worker: { running: false, blocked: "switched off (Settings → Recruiter Assistant)" },
   spentTodayUsd: 0,
   recent: [],
@@ -105,4 +105,11 @@ test("a closed day is saved as null and the hours as typed", async () => {
   expect(patch.schedule.sun).toBeNull();
   expect(patch.schedule.mon).toEqual({ from: "07:00", to: "21:00" });
   expect(patch.model).toBe("claude-sonnet-5-5");
+  expect(patch.hourlySendCap).toBe(20);
+  expect(patch.approvalMinutes).toBe(120);
+});
+
+test("Ask me first is offered and, like Shadow, needs nothing missing", async () => {
+  render(<RecruiterAssistantTab />);
+  expect(await screen.findByLabelText(/Ask me first: sends a draft only after your/i)).toBeDisabled();
 });

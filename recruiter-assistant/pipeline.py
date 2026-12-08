@@ -1,10 +1,10 @@
-"""Read, decide, record. The worker's whole job in stage 1 (shadow).
+"""Read, decide, record. Sending what the owner approved is outbox.py's job.
 
 No Telethon and no Anthropic here: the reader, the brain and the hub are
 handed in, so the tests drive this with fakes. Every rule below is from
 docs/architecture/recruiter-assistant.md:
 
-- Nothing is decided unless mode is 'shadow', not paused, and the schedule is
+- Nothing is decided unless mode is 'shadow' or 'ask', not paused, and the schedule is
   open. Outside that, NO cursor moves, so nothing is lost: when the schedule
   opens (or the worker starts inside it) every chat is caught up from its
   cursor.
@@ -85,7 +85,8 @@ class Pipeline:
         return (self.folder_ids | extra) - set(self.scan_ids())
 
     def active(self):
-        return self.settings.get("mode") == "shadow" and not self.settings.get("paused")
+        # "ask" decides exactly like "shadow"; the hub asks the owner, outbox.py sends.
+        return self.settings.get("mode") in ("shadow", "ask") and not self.settings.get("paused")
 
     def open_now(self):
         return self.active() and schedule.is_open(self.clock(), self.settings.get("schedule"), self.settings.get("timezone"))

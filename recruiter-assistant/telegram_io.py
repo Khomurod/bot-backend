@@ -1,10 +1,9 @@
-"""The owner's Telegram account, READ ONLY. The only file that imports Telethon.
+"""The owner's Telegram account, READ ONLY here (sender.py is the only writer).
 
-Stage 1 of docs/architecture/recruiter-assistant.md: this module can connect,
-read chats and listen for new messages. It has NO function that sends,
-forwards, edits, deletes, pins or marks anything as read — reading history
-with get_messages leaves the owner's unread counters exactly as they were.
-test_read_only.py scans every file in this folder for those calls.
+This module can connect, read chats and listen for new messages. It has NO
+function that sends, forwards, edits, deletes, pins or marks anything as read:
+reading history with get_messages leaves the owner's unread counters exactly
+as they were. test_read_only.py scans every file in this folder for those calls.
 
 The login is a Telethon StringSession made once by login.py for a separate
 device ("Wenze Recruiter Assistant" in the owner's Telegram → Devices).
