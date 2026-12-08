@@ -56,6 +56,13 @@ EXP_NEAR = re.compile(
     _FLAGS,
 )
 AGE = re.compile(r"\bage\s*[:\-]?\s*(\d{2})\b|\b(\d{2})\s*(?:y/?o|years?\s+old)\b", _FLAGS)
+# How long the driver has held the CDL: "CDL 5 months", "CDL-A: 1 year", "18 months with CDL".
+# 8 December 2026: "3 years exp actual / with CDL 5 months" was opened; the minimum is the CDL's own age.
+CDL_HELD = re.compile(
+    r"\bcdl\b[^\n\d]{0,15}(\d{1,2}(?:\.\d)?)\s*\+?\s*(years?|yrs?|y\b|months?|mos?\b)"
+    r"|(\d{1,2}(?:\.\d)?)\s*\+?\s*(years?|yrs?|y\b|months?|mos?\b)\s+(?:of\s+|with\s+|on\s+)?(?:a\s+)?cdl\b",
+    _FLAGS,
+)
 
 # 8 December 2026: a one-word reply ("dm") under another recruiter's post was opened as if it
 # were the offer, and its commenter written to. A post this short is a comment, never an offer.
@@ -80,9 +87,10 @@ def _cpm_values(text):
     return [v for v in values if 20 <= v <= 200]
 
 
-def _experience_years(text):
+def _years(pattern, text):
+    """Each duration the pattern finds, in years ("5 months" = 0.42)."""
     found = []
-    for m in EXP_NEAR.finditer(text):
+    for m in pattern.finditer(text):
         number = m.group(1) or m.group(3)
         unit = (m.group(2) or m.group(4) or "").lower()
         if number is None:
@@ -90,6 +98,10 @@ def _experience_years(text):
         value = float(number)
         found.append(value / 12 if unit.startswith("m") else value)
     return found
+
+
+def _experience_years(text):
+    return _years(EXP_NEAR, text)
 
 
 def _ages(text):
@@ -135,6 +147,9 @@ def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30)
     years = _experience_years(text)
     if years and max(years) < float(min_years):
         reasons.append(f"less than {min_years:g} years of experience")
+    elif any(held < float(min_years) for held in _years(CDL_HELD, text)):
+        # The owner's hard rule is years of CDL: "actual" experience without the CDL does not count.
+        reasons.append(f"CDL held less than {min_years:g} years")
     ages = _ages(text)
     if ages and min(ages) > int(max_age):
         reasons.append(f"older than {int(max_age)}")

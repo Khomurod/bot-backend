@@ -10,7 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { driverKey, isOpener, isFoldableQuestion } = require('../lib/recruiterAssistant/repeats');
+const { driverKey, isOpener, isFoldableQuestion, authorVerdict } = require('../lib/recruiterAssistant/repeats');
 const { noticeFor, sendPlan } = require('../lib/recruiterAssistant/messages');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -26,6 +26,8 @@ const recorded = [];
 const lookups = [];
 let earlier = null;
 let askedLately = false;
+const byAuthor = [];
+let toAuthor = [];
 const approved = [];
 stub('database/recruiterAssistant/settings.js', { getSettings: async () => ({ mode: 'auto', autoMinConfidence: 85, ownerTelegramId: '42', notifyDrafts: true }) });
 stub('database/recruiterAssistant/events.js', {
@@ -35,6 +37,7 @@ stub('database/recruiterAssistant/events.js', {
     return { inserted: true, event: { ...row } };
   },
   findRecentOpener: async (q) => { lookups.push(q); return earlier; },
+  recentOpenersTo: async (author, days) => { byAuthor.push([author, days]); return toAuthor; },
   askedRecently: async () => askedLately,
   markOwnerNotified: async () => {},
 });
@@ -50,7 +53,7 @@ const telegram = { sendMessage: async (chat, text) => { told.push(text); return 
 
 function reset() {
   recorded.length = 0; lookups.length = 0; told.length = 0; approved.length = 0;
-  earlier = null; askedLately = false;
+  earlier = null; askedLately = false; byAuthor.length = 0; toAuthor = [];
 }
 
 function opener(over = {}) {
@@ -130,4 +133,29 @@ test('a pick that says what the rules do not cover waits for ✅ even when sure'
   assert.equal(sendPlan(event, 85), 'ask');
   assert.match(noticeFor(event, { autoMinConfidence: 85 }), /Your call first: not in your rules: SOME STATUS\./);
   assert.doesNotMatch(noticeFor(event, { autoMinConfidence: 85 }), /Not sure enough/);
+});
+
+test('a recruiter written to this week: the same driver by name folds, another name goes, no name waits', () => {
+  const at = '2026-12-08T22:23:10Z';
+  assert.equal(authorVerdict('DOE SAM', []), null);
+  assert.equal(authorVerdict('DOE SAM', [{ id: '1', driverKey: 'DOE SAM', createdAt: at }]).verdict, 'fold');
+  assert.equal(authorVerdict('DOE SAM', [{ id: '1', driverKey: 'ROE JANE', createdAt: at }]), null);
+  assert.equal(authorVerdict('DOE SAM', [{ id: '1', driverKey: null, createdAt: at }]).verdict, 'hold');
+  assert.equal(authorVerdict(null, [{ id: '1', driverKey: 'ROE JANE', createdAt: at }]).verdict, 'hold');
+});
+
+test('the same recruiter reposts a driver with other words and no name: it waits for ✅, never goes by itself', async () => {
+  reset();
+  toAuthor = [{ id: '111', chatTitle: 'Group A', createdAt: '2026-12-08T22:23:10Z', messageId: 40, driverKey: null }];
+  await recordWorkerEvent(opener({ draft: { messages: ['Hello'], message_id: 77, author_id: '601', post_key: POST, confidence: 92 } }), { telegram });
+  assert.deepEqual(byAuthor, [['601', 7]]);
+  assert.equal(recorded[0].action, 'reply');
+  assert.deepEqual(recorded[0].draft.held_by, ['already written to on 2026-12-08 22:23 UTC about post #40: same driver?']);
+  assert.deepEqual(approved, [], 'held: not sent by itself in Auto');
+  assert.match(told[0], /Your call first: already written to on 2026-12-08 22:23 UTC about post #40: same driver\?/);
+  reset();
+  toAuthor = [{ id: '111', chatTitle: 'Group A', createdAt: '2026-12-08T22:23:10Z', messageId: 40, driverKey: 'DOE SAM' }];
+  await recordWorkerEvent(opener(), { telegram });
+  assert.equal(recorded[0].action, 'silent', 'the same driver by name, days later');
+  assert.equal(recorded[0].draft.repeat_of, '111');
 });

@@ -27,6 +27,16 @@ class CommentTest(unittest.TestCase):
                          "a stated age wins over what the experience suggests")
 
 
+class CdlHeldTest(unittest.TestCase):
+    def test_a_cdl_held_under_the_minimum_drops_the_post_whatever_the_actual_experience(self):
+        drop = prefilter.reasons_to_drop
+        self.assertEqual(drop("Solo driver, 3 years exp actual / with CDL 5 months, 75 cpm, OTR"), ["CDL held less than 2 years"])
+        self.assertEqual(drop("Company driver, 18 months with CDL, 80 cpm"), ["CDL held less than 2 years"])
+        self.assertEqual(drop("Class A CDL, 3 yrs exp, 80 cpm OTR dry van"), [])
+        self.assertEqual(drop("Company driver, CDL since 2023, 3 yrs exp"), [])
+        self.assertEqual(drop("CDL holder 10+ years, 80 cpm OTR"), [])
+
+
 class ReplyContextTest(unittest.TestCase):
     def test_another_persons_message_is_never_read_as_part_of_a_post(self):
         offer = ChatMessage(id=74, chat_id=SCAN, text="Company driver, 10 yrs, 70 cpm", sender_name="Rec A", sender_id=601)

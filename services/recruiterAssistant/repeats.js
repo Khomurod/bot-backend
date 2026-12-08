@@ -9,13 +9,17 @@
 
 const eventsStore = require('../../database/recruiterAssistant/events');
 const {
-  OPENER_REPEAT_HOURS, QUESTION_REPEAT_MINUTES, isOpener, isFoldableQuestion, repeatReason,
+  OPENER_REPEAT_HOURS, QUESTION_REPEAT_MINUTES, AUTHOR_MEMORY_DAYS, isOpener, isFoldableQuestion, authorVerdict,
+  heldWords, repeatReason,
 } = require('../../lib/recruiterAssistant/repeats');
 
 /**
  * A validated event about to be recorded: an opening for a post or a driver
- * already offered within the day becomes a silent record (nothing is sent and
- * the owner is not told), naming the first one. Otherwise unchanged.
+ * already offered within the day, or for a driver by name already offered to
+ * the same author within the week, becomes a silent record (nothing is sent
+ * and the owner is not told), naming the first one. An opening for an author
+ * written to within the week that cannot be told apart by name is held for
+ * the owner's ✅. Otherwise unchanged.
  * @returns {Promise<object>} the event to record
  */
 async function foldRepeatOpener(event) {
@@ -24,11 +28,20 @@ async function foldRepeatOpener(event) {
   const first = await eventsStore.findRecentOpener({
     authorId: d.author_id || null, postKey: d.post_key || null, driverKey: d.driver_key || null, hours: OPENER_REPEAT_HOURS,
   });
-  if (!first) return event;
+  if (first) return folded(event, first);
+  // The same author within the week: the same driver by name is folded; one that cannot be told apart waits for ✅.
+  const found = authorVerdict(d.driver_key || null, await eventsStore.recentOpenersTo(d.author_id, AUTHOR_MEMORY_DAYS));
+  if (!found) return event;
+  if (found.verdict === 'fold') return folded(event, found.first);
+  if (event.action !== 'reply') return event;
+  return { ...event, draft: { ...d, held_by: [...(d.held_by || []), heldWords(found.first)].slice(0, 10) } };
+}
+
+function folded(event, first) {
   return {
     ...event,
     action: 'silent',
-    draft: { ...d, repeat_of: first.id },
+    draft: { ...event.draft, repeat_of: first.id },
     reason: repeatReason(first, event.reason).slice(0, 1000),
   };
 }
