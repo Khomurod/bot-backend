@@ -353,3 +353,35 @@ asks me with ✅".
 - **Kill switches:** Pause (page, `/recruiter`) or Off: nothing approved is
   handed to the worker, and what waits expires. `/recruiter` has an ⚡ Auto
   button; the owner's chat may propose Auto, applied only on ✅.
+
+## Model cascade (migration 0122)
+
+The owner, 8 December 2026: "so that we simply do not waste tokens".
+
+- **The model setting may be `cascade`** ("Cheapest first"): every chat
+  decision and every scan goes to Haiku first, then Sonnet, then Opus, and
+  stops at the first answer that stands (`recruiter-assistant/cascade.py`,
+  `asking.py`). An answer stands when the model is at least
+  `auto_min_confidence` sure (the Auto bar) and it is not a question to the
+  owner. **Every tier's answer passes the same code guards** before it counts,
+  so a draft the guards hold goes up a tier, never out.
+- **Haiku never settles high stakes:** money in the draft, posting to HIRING,
+  acting elsewhere, a refusal or Safety's verdict go to Sonnet at least; when
+  the recruiter's new messages name money, Haiku is skipped. A scan stands
+  when every pick is sure enough; Haiku's "nothing fits" stands (the code
+  pre-filter already dropped the obvious ones), which can miss a driver Sonnet
+  would have picked.
+- **Money:** every call is charged to the day as it happens and the daily
+  limit is checked before each stronger tier; at the limit the last answer is
+  used (an unsure one waits for ✅). Each model has its own prompt cache, so
+  going up a tier pays that model's prompt once, then it is cached.
+- **The owner's chat** with the assistant never runs the cascade: it uses Sonnet.
+- **Recorded:** each event keeps its `tiers` (model, choice, confidence, cost),
+  `model` is the last model asked and `cost_usd` the whole decision.
+- **Trial before switching** (`cascade_trial`, off by default): with one model
+  chosen, Haiku is also asked on every decision and only RECORDED (`trial`:
+  would it have settled alone, did it choose the same, what it cost; nothing it
+  says is sent; its cost counts toward the day). The page's "What the models
+  cost" card shows the last 7 days: decisions and cost per model, where the
+  cascade settled, and the trial's estimate (Haiku, plus the chosen model only
+  where Haiku would not have settled; Opus not counted).

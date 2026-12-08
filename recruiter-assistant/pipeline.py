@@ -18,6 +18,8 @@ docs/architecture/recruiter-assistant.md:
   handled when the money is back. The owner is told once a day.
 - The model sees how the owner answered similar messages before (learner.py),
   when there are any; a decision without them is still a decision.
+- Which model answers (one, or the cheapest-first cascade, and the trial) is
+  asking.py / cascade.py; every model's answer passes the same guards here.
 """
 import asyncio
 import uuid
@@ -28,6 +30,7 @@ import prefilter
 import pricing
 import prompts
 import schedule
+from asking import Asker
 
 HISTORY = 20
 SCAN_LIMIT = 200
@@ -52,6 +55,7 @@ class Pipeline:
         self.last_event_at = None
         self.retry_chats = set()
         self._locks = {}
+        self.asker = Asker(brain, lambda: self.settings, self._charge, self.budget_ok)
 
     # ---- state --------------------------------------------------------------
 
@@ -189,7 +193,8 @@ class Pipeline:
             "outcome": outcome,
             "action": (decision or {}).get("action"),
             "draft": {k: v for k, v in (decision or {}).items()
-                      if k in ("messages", "actions", "message_id", "author_id", "held_by", "confidence") and v} or None,
+                      if k in ("messages", "actions", "message_id", "author_id", "held_by", "confidence", "tiers", "trial")
+                      and v} or None,
             "reason": (decision or {}).get("reason"),
             "model": (answer or {}).get("model"),
             "inputTokens": usage.get("input_tokens", 0),
@@ -206,14 +211,21 @@ class Pipeline:
         reason = f"The daily limit of ${float(self.settings.get('dailyBudgetUsd') or 0):g} is reached; no model is asked until tomorrow."
         await self._record("system", None, None, [], "budget_reached", {"reason": reason}, key=f"budget:{day}")
 
-    async def _ask(self, job, user_text):
-        model = self.settings.get("model")
-        system = prompts.system_blocks(self.settings, job)
-        ask = self.brain.decide_chat if job == "chat" else self.brain.pick_posts
-        answer = await ask(model, system, user_text)
-        cost = pricing.cost_usd(model, answer.get("usage"))
+    def _charge(self, cost):
         self.spent_today += cost
-        return answer, cost
+
+    def _finalize_chat(self, answer, chat_id):
+        if answer.get("problem"):
+            return decisions.ask_owner(f"Not sure what to do: {answer['problem']}.")
+        return self.check_recipients(decisions.finalize_chat(answer.get("text"), **self._limits()), chat_id)
+
+    def _finalize_scan(self, answer, kept):
+        if answer.get("problem"):
+            return [], answer["problem"]
+        try:
+            return decisions.finalize_scan(answer.get("text"), [p.id for p in kept], **self._limits()), None
+        except decisions.ParseError as err:
+            return [], str(err)
 
     # ---- a conversation ---------------------------------------------------
 
@@ -251,17 +263,15 @@ class Pipeline:
         if not self.budget_ok():
             await self._budget_reached()
             return
-        answer, cost = await self._ask("chat", prompts.chat_user_text(info, history, self._examples(chat_id, history)))
-        if answer.get("problem") and not answer.get("usage"):
+        user_text = prompts.chat_user_text(info, history, self._examples(chat_id, history))
+        answer, decision, cost, extra = await self.asker.chat(
+            user_text, [m.text for m in new if not m.from_owner], lambda a: self._finalize_chat(a, chat_id))
+        if decision is None:
             # The model could not be reached: nothing was paid; the next tick tries again.
             self.retry_chats.add(chat_id)
             self.log(f"[RA] chat {chat_id} postponed: {answer['problem']}")
             return
-        if answer.get("problem"):
-            decision = decisions.ask_owner(f"Not sure what to do: {answer['problem']}.")
-        else:
-            decision = self.check_recipients(decisions.finalize_chat(answer.get("text"), **self._limits()), chat_id)
-        await self._record(source, chat_id, info, [m.id for m in new], "decided", decision, answer, cost)
+        await self._record(source, chat_id, info, [m.id for m in new], "decided", {**decision, **extra}, answer, cost)
         await self._advance(chat_id, newest.id)
 
     def _examples(self, chat_id, history):
@@ -316,25 +326,23 @@ class Pipeline:
         if not self.budget_ok():
             await self._budget_reached()
             return
-        answer, cost = await self._ask("scan", prompts.scan_user_text(info, kept))
-        if answer.get("problem") and not answer.get("usage"):
+        answer, result, cost, extra = await self.asker.scan(
+            prompts.scan_user_text(info, kept), lambda a: self._finalize_scan(a, kept))
+        if result is None:
             # The model could not be reached: nothing was paid, so try again next time.
             self.log(f"[RA] scan of {chat_id} postponed: {answer['problem']}")
             return
-        try:
-            matches = [] if answer.get("problem") else decisions.finalize_scan(answer.get("text"), [p.id for p in kept], **self._limits())
-        except decisions.ParseError as err:
-            matches = []
-            answer = {**answer, "problem": str(err)}
+        matches, problem = result
         by_id = {p.id: p for p in kept}
         for match in matches:
             post = by_id[match["message_id"]]
             match["author_id"] = str(post.sender_id) if post.sender_id else None
             await self._record(source, chat_id, info, [post.id], "decided", match)
         summary += f"; {len(kept)} read by the model, {len(matches)} picked"
-        if answer.get("problem"):
-            summary += f" ({answer['problem']})"
-        await self._record(source, chat_id, info, [p.id for p in kept], "decided", {"action": "silent", "reason": summary + "."}, answer, cost)
+        if problem:
+            summary += f" ({problem})"
+        await self._record(source, chat_id, info, [p.id for p in kept], "decided",
+                           {"action": "silent", "reason": summary + ".", **extra}, answer, cost)
         await self._advance(chat_id, newest_id)
 
     # ---- the clock -----------------------------------------------------------

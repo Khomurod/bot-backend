@@ -63,6 +63,60 @@ async function recordEvent(e) {
   return { inserted: Boolean(rows[0]), event: rows[0] ? shape(rows[0]) : null };
 }
 
+/**
+ * What the models decided and cost over the last `days` (migration 0122): per
+ * final model; the cascade's tiers (where decisions settled); and the trial
+ * (how often Haiku alone would have been enough and agreed, what it cost, and
+ * the cost the cascade would have had: Haiku, plus the chosen model only
+ * where Haiku would not have settled; Opus not counted).
+ */
+async function modelStats(days = 7) {
+  const n = Math.max(1, Math.min(90, Number(days) || 7));
+  const since = 'created_at > NOW() - make_interval(days => $1)';
+  const [byModel, tiers, trial] = await Promise.all([
+    query(
+      `SELECT model, COUNT(*)::int AS decisions, COALESCE(SUM(cost_usd), 0)::float AS cost
+         FROM recruiter_assistant_events WHERE ${since} AND model IS NOT NULL
+        GROUP BY model ORDER BY cost DESC`,
+      [n],
+    ),
+    query(
+      `SELECT jsonb_array_length(draft->'tiers')::int AS tiers, COUNT(*)::int AS decisions,
+              COALESCE(SUM(cost_usd), 0)::float AS cost
+         FROM recruiter_assistant_events
+        WHERE ${since} AND jsonb_typeof(draft->'tiers') = 'array'
+        GROUP BY 1 ORDER BY 1`,
+      [n],
+    ),
+    query(
+      `SELECT COUNT(*)::int AS compared,
+              COUNT(*) FILTER (WHERE (draft->'trial'->>'stands')::boolean)::int AS haiku_alone,
+              COUNT(*) FILTER (WHERE (draft->'trial'->>'stands')::boolean AND (draft->'trial'->>'agrees')::boolean)::int AS haiku_alone_agreed,
+              COALESCE(SUM((draft->'trial'->>'costUsd')::numeric), 0)::float AS haiku_cost,
+              COALESCE(SUM(cost_usd - COALESCE((draft->'trial'->>'costUsd')::numeric, 0)), 0)::float AS chosen_cost,
+              COALESCE(SUM(CASE WHEN (draft->'trial'->>'stands')::boolean THEN 0
+                                ELSE cost_usd - COALESCE((draft->'trial'->>'costUsd')::numeric, 0) END), 0)::float AS escalated_cost
+         FROM recruiter_assistant_events
+        WHERE ${since} AND jsonb_typeof(draft->'trial') = 'object'`,
+      [n],
+    ),
+  ]);
+  const t = trial.rows[0] || {};
+  return {
+    days: n,
+    byModel: byModel.rows.map((r) => ({ model: r.model, decisions: r.decisions, costUsd: Number(r.cost) })),
+    cascade: tiers.rows.map((r) => ({ tiers: r.tiers, decisions: r.decisions, costUsd: Number(r.cost) })),
+    trial: {
+      compared: t.compared || 0,
+      haikuAlone: t.haiku_alone || 0,
+      haikuAloneAgreed: t.haiku_alone_agreed || 0,
+      haikuCostUsd: Number(t.haiku_cost || 0),
+      chosenCostUsd: Number(t.chosen_cost || 0),
+      estimatedCascadeCostUsd: Number(t.haiku_cost || 0) + Number(t.escalated_cost || 0),
+    },
+  };
+}
+
 async function markOwnerNotified(id) {
   await query('UPDATE recruiter_assistant_events SET owner_notified_at = NOW() WHERE id = $1', [id]);
 }
@@ -92,4 +146,5 @@ module.exports = {
   markOwnerNotified,
   listRecent,
   spentToday,
+  modelStats,
 };

@@ -12,6 +12,7 @@ No Telethon and no Anthropic here: the brain and the hub are handed in.
 import json
 import uuid
 
+import cascade
 import pricing
 import schedule
 
@@ -59,7 +60,9 @@ You can:
    - settings, each as {"key", "value"} with the value written as JSON (20, true, "shadow", {"from": ...}):
      mode ("off" | "shadow" | "ask" | "auto"), autoMinConfidence (70-100), paused (true/false), timezone (IANA name), schedule (object with
      "mon".."sun", each {"from": "HH:MM", "to": "HH:MM"} or null for a closed day), model
-     ("claude-sonnet-5-5" | "claude-opus-5-5" | "claude-haiku-5-5"), dailyBudgetUsd (1-100),
+     ("claude-sonnet-5-5" | "claude-opus-5-5" | "claude-haiku-5-5" | "cascade" = Haiku first, then Sonnet,
+     then Opus when not sure), cascadeTrial (true/false: ask Haiku alongside and only record what it
+     would have done, to compare before choosing "cascade"), dailyBudgetUsd (1-100),
      scanIntervalMinutes (5-240), scanFolderId / watchFolderId (a folder id from STATE.folders, or null),
      scanChatIds / watchChatIds (lists of chat ids), maxCpm, minExperienceYears, maxDriverAge,
      maxPercentPay (0-50), maxFeeUsd (0-5000), notifyDrafts (true/false), hourlySendCap (1-60),
@@ -132,7 +135,8 @@ class Commander:
         if pricing.budget_left(spent, settings.get("dailyBudgetUsd")) <= 0:
             return ("The daily limit is reached, so I cannot think about this until tomorrow. "
                     "You can raise the limit on the settings page."), {"kind": "none"}
-        model = settings.get("model")
+        # The cascade is for recruiters' chats; the owner's own words get one solid model.
+        model = cascade.concrete(settings.get("model"))
         answer = await self.brain.command(model, system_blocks(), user_text(context, message.get("text", "")))
         cost = pricing.cost_usd(model, answer.get("usage"))
         if answer.get("problem") and not answer.get("usage"):

@@ -60,6 +60,22 @@ function cleanActions(list) {
   return out;
 }
 
+const MODEL_ID = /^[a-z0-9.-]{1,40}$/;
+
+/** One model's part in a decision (migration 0122): which, what it chose, how sure, what it cost. */
+function cleanTier(t) {
+  if (!t || typeof t !== 'object' || !MODEL_ID.test(String(t.model || ''))) return null;
+  const out = { model: String(t.model) };
+  if (ACTIONS.includes(t.action)) out.action = t.action;
+  if (Number.isInteger(t.confidence) && t.confidence >= 0 && t.confidence <= 100) out.confidence = t.confidence;
+  if (Number.isInteger(t.picked) && t.picked >= 0 && t.picked <= 200) out.picked = t.picked;
+  const cost = Number(t.costUsd);
+  out.costUsd = Number.isFinite(cost) && cost >= 0 && cost <= 100 ? cost : 0;
+  if (typeof t.stands === 'boolean') out.stands = t.stands;
+  if (typeof t.agrees === 'boolean') out.agrees = t.agrees;
+  return out;
+}
+
 function cleanDraft(draft) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
   const out = {};
@@ -71,6 +87,11 @@ function cleanDraft(draft) {
   if (Number.isInteger(draft.confidence) && draft.confidence >= 0 && draft.confidence <= 100) out.confidence = draft.confidence;
   const actions = cleanActions(draft.actions);
   if (actions.length) out.actions = actions;
+  // Migration 0122: the cascade's tiers, and Haiku's recorded-only trial.
+  const tiers = Array.isArray(draft.tiers) ? draft.tiers.slice(0, 3).map(cleanTier).filter(Boolean) : [];
+  if (tiers.length) out.tiers = tiers;
+  const trial = cleanTier(draft.trial);
+  if (trial) out.trial = trial;
   return Object.keys(out).length ? out : null;
 }
 

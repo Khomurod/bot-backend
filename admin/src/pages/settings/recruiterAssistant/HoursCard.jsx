@@ -110,6 +110,16 @@ export default function HoursCard({ view, settings, busy, save }) {
           onChange={(e) => save({ notifyDrafts: e.target.checked }, "Saved.")} />
         <span>Send me every draft in the Wenze bot (questions that need you always come)</span>
       </label>
+      {settings.model !== "cascade" && settings.model !== "claude-haiku-5-5" && (
+        <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+          <input type="checkbox" checked={Boolean(settings.cascadeTrial)} disabled={busy}
+            onChange={(e) => save({ cascadeTrial: e.target.checked }, e.target.checked
+              ? "Trial on: Haiku is asked alongside and only recorded. See \"What the models cost\"."
+              : "Trial off.")} />
+          <span>Trial of &quot;cheapest first&quot;: also ask Haiku on every decision and only record what it would
+            have done (costs a little; nothing it says is sent)</span>
+        </label>
+      )}
     </div>
   );
 }
