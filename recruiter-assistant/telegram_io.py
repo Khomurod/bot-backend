@@ -13,7 +13,7 @@ from telethon.sessions import StringSession
 from telethon.tl.functions.messages import GetDialogFiltersRequest
 from telethon.tl.types import User
 
-from chat_message import ChatMessage
+from chat_message import ChatMessage, forward_name
 
 DEVICE = {
     "device_model": "Wenze Recruiter Assistant",
@@ -78,18 +78,6 @@ class TelegramReader:
                 links.append(f"tg://user?id={user_id}")
         return tuple(links[:10])
 
-    @staticmethod
-    def _forward_name(message):
-        """Who wrote the message a forward copies: the hidden name, or the person or chat Telegram names."""
-        fwd = getattr(message, "forward", None)
-        if fwd is None:
-            return ""
-        name = getattr(fwd, "from_name", None) or ""
-        for entity in (getattr(fwd, "sender", None), getattr(fwd, "chat", None)):
-            if not name and entity is not None:
-                name = utils.get_display_name(entity)
-        return str(name or "")[:80]
-
     def _convert(self, message):
         sender = getattr(message, "sender", None)
         text = message.message or ""
@@ -108,7 +96,7 @@ class TelegramReader:
             sender_username=(getattr(sender, "username", None) or "") if sender else "",
             links=self._links(message),
             forwarded=getattr(message, "fwd_from", None) is not None,
-            forwarded_from=self._forward_name(message),
+            forwarded_from=forward_name(message, utils.get_display_name),
             album=int(getattr(message, "grouped_id", None) or 0),
         )
 

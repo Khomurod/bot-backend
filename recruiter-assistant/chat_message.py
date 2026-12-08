@@ -30,3 +30,19 @@ class ChatMessage:
     forwarded_from: str = ""
     # Photos and files sent together share an album id (0 = not in an album).
     album: int = 0
+
+
+def forward_name(message, display_name):
+    """Who wrote the message a forward copies: the hidden name, or the person or chat Telegram names.
+
+    `message` is Telethon's; `display_name` is Telethon's utils.get_display_name (passed in, so
+    this file stays free of Telethon).
+    """
+    fwd = getattr(message, "forward", None)
+    if fwd is None:
+        return ""
+    name = getattr(fwd, "from_name", None) or ""
+    for entity in (getattr(fwd, "sender", None), getattr(fwd, "chat", None)):
+        if not name and entity is not None:
+            name = display_name(entity)
+    return str(name or "")[:80]

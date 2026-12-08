@@ -6,21 +6,20 @@ import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from telethon.tl.types import User
-
 import prompts
-from chat_message import ChatMessage
-from telegram_io import TelegramReader
+from chat_message import ChatMessage, forward_name
 
 WHEN = datetime(2026, 12, 8, 21, 0, tzinfo=timezone.utc)
 
 
 class ForwardNameTest(unittest.TestCase):
     def test_the_hidden_name_then_the_person_then_nothing(self):
-        name = TelegramReader._forward_name
+        def name(message):
+            return forward_name(message, lambda entity: entity.title)
         self.assertEqual(name(SimpleNamespace(forward=SimpleNamespace(from_name="Hidden Rec", sender=None, chat=None))), "Hidden Rec")
-        person = User(id=5, first_name="Sam", last_name="Roe")
+        person = SimpleNamespace(title="Sam Roe")
         self.assertEqual(name(SimpleNamespace(forward=SimpleNamespace(from_name=None, sender=person, chat=None))), "Sam Roe")
+        self.assertEqual(name(SimpleNamespace(forward=SimpleNamespace(from_name=None, sender=None, chat=person))), "Sam Roe")
         self.assertEqual(name(SimpleNamespace(forward=None)), "")
         self.assertEqual(name(SimpleNamespace()), "")
 
