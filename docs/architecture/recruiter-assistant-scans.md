@@ -1,0 +1,66 @@
+# Recruiter Assistant: judging a group's posts, and saying a thing once
+
+Part of [the Recruiter Assistant](recruiter-assistant.md). Written after the
+owner's review of the scan picks of 8 December 2026.
+
+## What went wrong that day
+
+- A post that replied to the same recruiter's earlier message about the driver
+  (where the recruiter admitted a bad record) was offered at 30%: only the
+  reply was read.
+- Good posts that only left out a detail the owner asks about later (the
+  driver's age) were scored too low to send by themselves.
+- One driver posted in two groups got two openings.
+- A condition the owner's rules never mention was scored as fine.
+- One chat brought the owner eight near-identical "Needs you" notices in seven
+  minutes.
+
+The owner's hiring rules themselves (pay, what counts as a red flag)
+stay in the rules text on the settings page: this repository is public.
+
+## Judging a post (`recruiter-assistant/decisions.py`, `scanning.py`, `prompts.py`)
+
+- **The message a post replies to is read with it.** The worker fetches the
+  replied messages that are not in the batch (`scanning.replied_ids`, at most
+  20, by id) and puts each inside its post as `<replied_to>`. If they cannot be
+  read, the posts are still judged, without them.
+- **`red_flags`:** for every pick the model lists each stop or red flag the
+  owner's rules name that it sees in the post or the message it replies to;
+  a wish the rules leave to a talk is not one (the owner, 8 December 2026: a
+  driver who asks for a certain truck is talked to, not skipped). A
+  pick with any is never offered, whatever its confidence; the scan's summary
+  says "N stopped by a red flag (#id: flag)".
+- **A missing detail is not a doubt.** The model is told that a detail the post
+  leaves out is no reason to skip it or to lower its confidence: it picks the
+  post, and the detail is checked later, the way the owner's rules say.
+- **`outside_rules`:** what the post says that the owner's rules do not cover at
+  all. Such a pick is offered **held** (`held_by: "not in your rules: …"`), so
+  it waits for the owner's ✅ in every mode, even under the 70% bar and even
+  when sure. The notice says "Your call first: …".
+- Under 70% with neither: counted, not offered (as before).
+
+## One driver, one opening (`lib/recruiterAssistant/repeats.js`, `services/recruiterAssistant/repeats.js`)
+
+- The worker sends with each pick the driver's name as the post writes it and
+  `post_key`: a hash of the post's words (case, spacing and emoji ignored).
+- The hub keeps `driver_key`: the name's letters, accents dropped, words of two
+  letters or more, in any order; a single word is no key.
+- Before a pick is recorded, the hub looks for an opening offered in the last
+  24 hours for the same author and `post_key`, or the same `driver_key`. If
+  there is one, the pick is recorded as `silent` with `repeat_of` and the reason
+  "Already offered: the same driver as post #… in …": nothing is sent and the
+  owner is not told. A pick folded that way never counts as the first.
+
+## One "Needs you" per chat in 15 minutes
+
+- A "Needs you" (`ask_owner`) about a conversation is not told again when the
+  owner was told one about the same chat in the last 15 minutes. It is still
+  recorded and shown on the page.
+- Never folded: a held scan pick (it is about a post, not the chat), a question
+  that carries actions, and a phone that could not be added to its HIRING card
+  (`always_tell`, `phones.ask`).
+
+## Tests
+
+`recruiter-assistant/test_scan_rules.py`, `tests/recruiterAssistantRepeats.test.js`,
+`tests/recruiterAssistantRepeatsPg.test.js`.

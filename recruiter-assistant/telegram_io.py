@@ -13,7 +13,7 @@ from telethon.sessions import StringSession
 from telethon.tl.functions.messages import GetDialogFiltersRequest
 from telethon.tl.types import User
 
-from chat_message import ChatMessage
+from chat_message import ChatMessage, forward_name
 
 DEVICE = {
     "device_model": "Wenze Recruiter Assistant",
@@ -96,6 +96,7 @@ class TelegramReader:
             sender_username=(getattr(sender, "username", None) or "") if sender else "",
             links=self._links(message),
             forwarded=getattr(message, "fwd_from", None) is not None,
+            forwarded_from=forward_name(message, utils.get_display_name),
             album=int(getattr(message, "grouped_id", None) or 0),
         )
 

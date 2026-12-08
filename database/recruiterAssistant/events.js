@@ -117,6 +117,41 @@ async function modelStats(days = 7) {
   };
 }
 
+/**
+ * The first opening offered in the last `hours` for the same post (same author,
+ * same words) or the same driver (lib/recruiterAssistant/repeats.js), or null.
+ * One already folded as a repeat does not count: it was never offered.
+ */
+async function findRecentOpener({ authorId = null, postKey = null, driverKey = null, hours = 24 }) {
+  if (!(authorId && postKey) && !driverKey) return null;
+  const { rows } = await query(
+    `SELECT id, chat_title, draft->>'message_id' AS message_id
+       FROM recruiter_assistant_events
+      WHERE created_at > NOW() - make_interval(hours => $4::int)
+        AND source IN ('scan', 'catch_up') AND action IN ('reply', 'ask_owner')
+        AND draft ? 'message_id'
+        AND ((draft->>'author_id' = $1 AND draft->>'post_key' = $2) OR draft->>'driver_key' = $3)
+      ORDER BY created_at, id
+      LIMIT 1`,
+    [authorId, postKey, driverKey, Math.max(1, Math.min(168, Number(hours) || 24))],
+  );
+  const r = rows[0];
+  return r ? { id: String(r.id), chatTitle: r.chat_title, messageId: r.message_id ? Number(r.message_id) : null } : null;
+}
+
+/** Whether the owner was told a "Needs you" about this chat in the last `minutes` (another event than `exceptId`). */
+async function askedRecently(chatId, exceptId, minutes = 15) {
+  const { rows } = await query(
+    `SELECT 1 FROM recruiter_assistant_events
+      WHERE chat_id = $1::bigint AND id <> $2::bigint AND action = 'ask_owner'
+        AND owner_notified_at > NOW() - make_interval(mins => $3::int)
+        AND NOT COALESCE(draft ? 'message_id', false)
+      LIMIT 1`,
+    [chatId, exceptId, Math.max(1, Math.min(120, Number(minutes) || 15))],
+  );
+  return rows.length > 0;
+}
+
 async function markOwnerNotified(id) {
   await query('UPDATE recruiter_assistant_events SET owner_notified_at = NOW() WHERE id = $1', [id]);
 }
@@ -143,6 +178,8 @@ async function spentToday(timezone) {
 
 module.exports = {
   recordEvent,
+  findRecentOpener,
+  askedRecently,
   markOwnerNotified,
   listRecent,
   spentToday,

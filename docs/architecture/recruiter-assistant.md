@@ -141,7 +141,11 @@ The other rules:
   The page shows how many there are. (Until 8 December 2026 their replies were
   never read.)
 - **A scan offers only picks it is sure of:** a post the model picked with less
-  than 70% confidence is counted in the scan's summary and not offered.
+  than 70% confidence is counted in the scan's summary and not offered. A pick
+  with a red flag is never offered, the message a post replies to is read with
+  it, a pick outside the owner's rules waits for ✅, one driver gets one opening
+  a day, and one chat one "Needs you" in 15 minutes:
+  [recruiter-assistant-scans.md](recruiter-assistant-scans.md).
 - **Schedule** (owner: every day 06:00-21:00 Central by default). Outside the
   window nothing is decided and no cursor moves. When the window opens, the
   worker reads every watched chat from its cursor and handles what came in
@@ -163,7 +167,9 @@ The other rules:
    the owner's rules text and the chat, and must answer in a fixed JSON shape
    with one action from a closed list: `reply`, `post_hiring`, `ask_owner`,
    `silent`. Anything else, unparseable output or a refusal becomes
-   `ask_owner`. Low confidence becomes `ask_owner`.
+   `ask_owner`. Low confidence becomes `ask_owner`. A forward is marked as one,
+   with whose words it copies (8 December 2026: the opening's forwarded post
+   was read as the owner's own offer, and the recruiter's CDL photos as a puzzle).
 3. **Guards, no model** (`recruiter-assistant/guards.py`), on every message it
    would send: at most three short messages; no dollar amount above
    `max_fee_usd` (the recruiter's fee the owner lets it agree to on its own;

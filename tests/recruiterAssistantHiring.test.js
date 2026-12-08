@@ -34,6 +34,8 @@ stub('database/recruiterAssistant/events.js', {
     return { inserted: true, event: { ...row } };
   },
   markOwnerNotified: async () => {},
+  findRecentOpener: async () => null,
+  askedRecently: async () => false,
 });
 stub('database/recruiterAssistant/approvals.js', {
   markAwaiting: async (id, chat, msg) => { Object.assign(rows.get(id), { status: 'awaiting', ownerMessageId: msg }); },

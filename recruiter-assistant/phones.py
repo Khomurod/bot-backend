@@ -94,9 +94,13 @@ def with_phone_html(plain, html_text, phone):
 
 
 def ask(decision, reason):
-    """The phone goes to the owner instead (the rest of the decision kept as a suggestion)."""
+    """The phone goes to the owner instead (the rest of the decision kept as a suggestion).
+
+    `always_tell`: never folded into an earlier "Needs you" about the same chat (the hub folds
+    repeats within 15 minutes), so a phone that was not added is always told.
+    """
     return {"action": "ask_owner", "messages": list(decision.get("messages") or []),
-            "actions": list(decision.get("actions") or []), "reason": reason, "held_by": []}
+            "actions": list(decision.get("actions") or []), "reason": reason, "held_by": [], "always_tell": True}
 
 
 async def attach(decision, *, reader, settings, recruiter_id, username):
