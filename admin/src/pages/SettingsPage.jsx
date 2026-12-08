@@ -52,6 +52,7 @@ const ProviderTermsTab = lazy(() => import("./settings/ProviderTermsTab"));
 const NotificationsTab = lazy(() => import("./settings/NotificationsTab"));
 const SafetyApprovalsTab = lazy(() => import("./settings/SafetyApprovalsTab"));
 const TruckPhotosTab = lazy(() => import("./settings/TruckPhotosTab"));
+const RecruiterAssistantTab = lazy(() => import("./settings/RecruiterAssistantTab"));
 const AutoReactionsPanel = lazy(() => import("./settings/bot/AutoReactionsPanel"));
 const GroupAccessPanel = lazy(() => import("./settings/bot/GroupAccessPanel"));
 const RetiredLeftoversTab = lazy(() => import("./settings/RetiredLeftoversTab"));
@@ -96,6 +97,7 @@ export default function SettingsPage({ tab: routeTab, onTabChange }) {
             {tab === "samsara_video" && <SafetyEventsTab />}
             {tab === "board" && <DispatcherBoardTab />}
             {tab === "truck_photos" && <TruckPhotosTab />}
+            {tab === "recruiter_assistant" && <RecruiterAssistantTab />}
             {tab === "safety" && <SafetyApprovalsTab />}
             {tab === "ai" && <AiTab />}
             {tab === "ai_tasks" && <AiTasksTab />}

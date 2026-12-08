@@ -1,0 +1,138 @@
+'use strict';
+
+/**
+ * Recruiter Assistant — admin API (Settings → Recruiter Assistant).
+ * docs/architecture/recruiter-assistant.md.
+ *
+ * SUPER ADMINISTRATORS ONLY, by role (`requireSuperAdmin`), on top of the
+ * `admin.full_access` every settings route has: the feature acts as the
+ * owner's own Telegram account, and the session stored here opens that whole
+ * account — the same weight as Settings → Secrets.
+ *
+ * Credentials are write-only: a save takes them, a read says only whether each
+ * is set. Every save asks the supervisor to make the worker match the settings
+ * (start, stop or restart it); a save is also how a worker stopped on a
+ * configuration problem gets a fresh chance.
+ */
+
+const express = require('express');
+const settingsStore = require('../../../database/recruiterAssistant/settings');
+const eventsStore = require('../../../database/recruiterAssistant/events');
+const rules = require('../../../lib/recruiterAssistant/settingsRules');
+const workerService = require('../../../services/recruiterAssistant/worker');
+const { requireSuperAdmin } = require('../../middleware/auth');
+const { sendFailure } = require('../../middleware/failureResponse');
+const { explainRefusal } = require('./truckPhotoRoutes');
+
+const LOG = { logPrefix: '[SETTINGS API]' };
+const BASE = '/recruiter-assistant';
+const TEST_TEXT = '✅ The Recruiter Assistant will write to you here: what it would answer recruiters, '
+  + 'what needs your decision, and when it stops. Send /recruiter to see its status.';
+const PATCH_FIELDS = [
+  'mode', 'paused', 'timezone', 'schedule', 'model', 'dailyBudgetUsd', 'scanIntervalMinutes',
+  'scanChatIds', 'watchFolderId', 'watchChatIds', 'rulesText', 'maxCpm', 'minExperienceYears',
+  'maxDriverAge', 'maxPercentPay', 'maxFeeUsd', 'ownerTelegramId', 'notifyDrafts',
+];
+
+function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, worker = workerService }) {
+  const router = express.Router();
+  const guard = [authMiddleware, requireSuperAdmin];
+
+  async function view() {
+    const settings = await settingsStore.getSettings({ fresh: true });
+    const [spentTodayUsd, recent] = settings.tableMissing
+      ? [0, []]
+      : await Promise.all([eventsStore.spentToday(settings.timezone), eventsStore.listRecent(50)]);
+    return {
+      settings,
+      missing: rules.missingToRun(settings),
+      models: rules.MODELS,
+      availableModes: rules.AVAILABLE_MODES,
+      worker: worker.workerStatus(),
+      spentTodayUsd,
+      recent,
+    };
+  }
+
+  const settingsError = (res, err, message) => {
+    if (err instanceof settingsStore.RecruiterAssistantSettingsError) return res.status(400).json({ error: err.message });
+    return sendFailure(res, err, { message, ...LOG });
+  };
+
+  router.get(BASE, ...guard, async (req, res) => {
+    try {
+      return res.json(await view());
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to read the Recruiter Assistant settings', ...LOG });
+    }
+  });
+
+  router.put(BASE, ...guard, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const patch = {};
+      for (const key of PATCH_FIELDS) if (body[key] !== undefined) patch[key] = body[key];
+      await settingsStore.updateSettings(patch, req.admin?.id ?? null);
+      await worker.reconcileRecruiterAssistant('settings');
+      return res.json(await view());
+    } catch (err) {
+      return settingsError(res, err, 'Failed to save the Recruiter Assistant settings');
+    }
+  });
+
+  router.put(`${BASE}/credentials`, ...guard, async (req, res) => {
+    try {
+      const body = req.body || {};
+      await settingsStore.saveCredentials({
+        telegramApiId: body.telegramApiId,
+        telegramApiHash: body.telegramApiHash,
+        telegramSession: body.telegramSession,
+        anthropicKey: body.anthropicKey,
+      }, req.admin?.id ?? null);
+      await worker.reconcileRecruiterAssistant('settings');
+      return res.json(await view());
+    } catch (err) {
+      return settingsError(res, err, 'Failed to save the credentials');
+    }
+  });
+
+  router.delete(`${BASE}/credentials`, ...guard, async (req, res) => {
+    try {
+      await settingsStore.clearCredentials(req.admin?.id ?? null);
+      await worker.reconcileRecruiterAssistant('settings');
+      return res.json(await view());
+    } catch (err) {
+      return settingsError(res, err, 'Failed to remove the credentials');
+    }
+  });
+
+  /** Message the saved owner through the Wenze bot, to prove it can reach them. */
+  router.post(`${BASE}/test-message`, ...guard, async (req, res) => {
+    let settings;
+    try {
+      settings = await settingsStore.getSettings({ fresh: true });
+    } catch (err) {
+      return sendFailure(res, err, { message: 'Failed to read the Recruiter Assistant settings', ...LOG });
+    }
+    if (!settings.ownerTelegramId) return res.status(400).json({ error: 'Save the owner first.' });
+    if (!telegram) return res.status(503).json({ error: 'The bot is not running.' });
+    try {
+      await telegram.sendMessage(settings.ownerTelegramId, TEST_TEXT);
+    } catch (err) {
+      return res.json({ ok: false, ...(await explainRefusal(err, telegram)) });
+    }
+    try {
+      const saved = await settingsStore.markOwnerVerified(settings.ownerTelegramId);
+      if (!saved) {
+        return res.json({ ok: false, reason: 'changed', message: 'The owner was changed meanwhile. Send the test message again.' });
+      }
+      return res.json({ ok: true, ...(await view()) });
+    } catch (err) {
+      return sendFailure(res, err, { message: 'The message arrived, but it could not be recorded', ...LOG });
+    }
+  });
+
+  return router;
+}
+
+module.exports = { createRecruiterAssistantSettingsRouter };

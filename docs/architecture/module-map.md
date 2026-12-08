@@ -21,8 +21,12 @@
    Bitrix24, Meta webhook, Datatruck). See the idempotency ledgers below.
 5. **Retries stay safe**, with exponential backoff where already used.
 6. This is a **modular monolith**, not microservices. One repo, one main
-   deployment, plus two already-justified separate processes:
-   - the **Python leads-bot** child process (`leads-bot/`), and
+   deployment, plus three already-justified separate processes:
+   - the **Python leads-bot** child process (`leads-bot/`),
+   - the **Python Recruiter Assistant** child process (`recruiter-assistant/`,
+     the owner's own Telegram account; isolated on the owner's request and
+     because a user-account connection must never share the hub's
+     environment), and
    - the **Samsara safety poller** in its own repo
      (`github.com/Khomurod/samsara-integration`), split out because its
      polling caused memory pressure / OOM in the main process.
@@ -37,7 +41,8 @@ index.js  ── orchestrates everything ─────────────
   ├── database/       Postgres pool + per-feature query helpers       │
   ├── admin/          React + Vite admin panel (built to admin/build) │
   ├── config/         config.js, tokens, Bitrix field maps            │
-  └── leads-bot/      Python FastAPI child process (Meta/RingCentral) │  spawned + supervised
+  ├── leads-bot/      Python FastAPI child process (Meta/RingCentral) │  spawned + supervised
+  └── recruiter-assistant/  Python child (owner's Telegram account)  │  spawned only when switched on
                                                                       │  (restart backoff + circuit breaker)
 Separate repo: samsara-integration ── shares Postgres `groups` table ─┘  + shared Telegram tokens
 ```
@@ -46,8 +51,9 @@ Separate repo: samsara-integration ── shares Postgres `groups` table ─┘ 
 `db.initializeDatabase()`, wire Telegram instances into the location /
 Facebook services, start the Express server + Telegraf bot + ~13 background
 services, spawn and supervise the Python leads-bot (exponential-backoff restart
-+ circuit breaker; exit code 78 = permanent config error), and perform graceful
-shutdown (stop services → SIGTERM/SIGKILL the child → drain the DB pool).
++ circuit breaker; exit code 78 = permanent config error), ask the Recruiter
+Assistant's supervisor to match its settings, and perform graceful shutdown
+(stop services → SIGTERM/SIGKILL the children → drain the DB pool).
 
 ---
 
@@ -108,6 +114,7 @@ organization should converge toward.
 | Auto-SMS templates + two-way RingCentral reply mirroring | `services/facebookLeadAutoMessageService.js`, `facebookLeadSmsTemplate.js`, `facebookLeadSmsMirrorService.js`, `ringCentralSmsService.js` |
 | One lead event: post → CRM → record → text | `services/facebookLeadEventProcessor.js` (the queue that runs it stays in `facebookWebhookService.js`) |
 | The leads bot in a recruiter's private chat: copies on their number, private replies, `/start` and linking | `services/facebookLeads/{recruiterDm,recruiterTelegramLink}.js`, `lib/recruiting/privateChatText.js`, `database/facebookLeads/recruiterDm.js` (migration 0114), `server/routes/recruiter/telegramLinkRoutes.js`, `leads-bot/webhook/private_chat.py`, `admin/src/pages/settings/ringcentral/RecruiterTelegram.jsx`. `docs/architecture/leads-bot-private-chat.md` |
+| Recruiter Assistant: the owner's own Telegram account with third-party recruiters (stage 1: read and draft only) | **Python** `recruiter-assistant/` (Telethon reader, Claude, pre-filter, guards, schedule, pricing, `login.py`); `services/recruiterAssistant/{worker,events,ownerControl}.js`, `services/process/childProcess.js` (shared with the leads child), `database/recruiterAssistant/*` (migration 0115), `lib/recruiterAssistant/{settingsRules,messages}.js`, `server/routes/recruiterAssistantInternalRoutes.js`, `server/routes/settings/recruiterAssistantRoutes.js`, `bot/handlers/recruiterAssistantHandlers.js`, `admin/src/pages/settings/RecruiterAssistantTab.jsx` + `recruiterAssistant/`. `docs/architecture/recruiter-assistant.md` |
 | A lead its own form answers rule out: which answers (pure), the deal closed as Lost | `services/facebookLeadScreening/` (`rules.js`, `close.js`), ids in `config/facebookLeadScreening.json` |
 | **Whose number texts a lead** (Bitrix assignee → recruiter → send) | `services/facebookLeadSmsSender.js`, `services/bitrix24Service.js` (`waitForCrmAssignee`), `database/ringcentral/recruiters.js` (`bitrix_user_id`, `recruiterCanSendSms`) |
 | Per-recruiter RingCentral credentials → an access token | `services/ringCentralOAuthService.js` (the only place a JWT or a refresh token becomes a bearer token) |

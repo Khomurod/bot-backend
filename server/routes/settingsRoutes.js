@@ -15,6 +15,7 @@
  *   ./settings/hiringCdlRoutes.js     /hiring-cdl*     where a CDL photo's values go in Bitrix
  *   ./settings/aiCapabilityProvidersRoutes.js /ai/capability-providers, /ai/capabilities/:key/providers
  *   ./settings/truckPhotoRoutes.js    /truck-photos*   hand-over / return photo PDFs to one person
+ *   ./settings/recruiterAssistantRoutes.js /recruiter-assistant*  the owner's account with recruiters (super admins only)
  *   ./settings/aiLessonsRoutes.js     /ai/lessons*     what Wenze learned from answers
  *   ./settings/metaCrmRoutes.js       /meta-crm*       Facebook ↔ Bitrix (Conversions API for CRM)
  *   ./settings/boardBitrixRoutes.js   /board-bitrix*   the Dispatcher Board ↔ Bitrix check
@@ -43,6 +44,7 @@ const { createRetiredLeftoversRouter } = require('./settings/retiredLeftoversRou
 const { createRecruitingHoursRouter } = require('./settings/recruitingHoursRoutes');
 const { createSafetyApprovalSettingsRouter } = require('./settings/safetyApprovalRoutes');
 const { createTruckPhotoSettingsRouter } = require('./settings/truckPhotoRoutes');
+const { createRecruiterAssistantSettingsRouter } = require('./settings/recruiterAssistantRoutes');
 const { createMetaCrmSettingsRouter } = require('./settings/metaCrmRoutes');
 const { createBoardBitrixSettingsRouter } = require('./settings/boardBitrixRoutes');
 const { createAppSecretsRouter } = require('./settings/appSecretsRoutes');
@@ -72,6 +74,7 @@ function createSettingsRouter({ authMiddleware, telegram = null }) {
   router.use(createSafetyApprovalSettingsRouter(deps));
   router.use(createHiringCdlSettingsRouter(deps));
   router.use(createTruckPhotoSettingsRouter(deps));
+  router.use(createRecruiterAssistantSettingsRouter(deps));
   router.use(createMetaCrmSettingsRouter(deps));
   router.use(createBoardBitrixSettingsRouter(deps));
   router.use(createAppSecretsRouter(deps));

@@ -57,6 +57,10 @@ const NOT_DESTINATIONS = Object.freeze({
     'the Finance Monitor was removed in October 2026; nothing reads that group any more, and the table waits for the retired-feature cleanup',
   'finance_settings.weekly_report_chat_id':
     'the Finance Monitor was removed in October 2026; no weekly report is sent, and the table waits for the retired-feature cleanup',
+  'recruiter_assistant_settings.scan_chat_ids':
+    'read by the Recruiter Assistant through the owner Telegram account, never sent to by the bot, which is usually not in these groups; the owner edits the list on Settings → Recruiter Assistant',
+  'recruiter_assistant_settings.watch_chat_ids':
+    'read by the Recruiter Assistant through the owner Telegram account, never sent to by the bot; the owner edits the list on Settings → Recruiter Assistant',
 });
 
 test('every chat-id column in a *_settings table is a destination or has a stated reason not to be', () => {

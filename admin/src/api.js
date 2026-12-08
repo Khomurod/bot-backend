@@ -30,6 +30,7 @@ export * from './api/dispatchBoard';
 export * from './api/safetyApprovals';
 export * from './api/hiringCdl';
 export * from './api/truckPhotos';
+export * from './api/recruiterAssistant';
 export * from './api/samsara';
 export * from './api/notifications';
 export * from './api/control';

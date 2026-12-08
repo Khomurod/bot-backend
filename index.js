@@ -38,16 +38,16 @@ const {
 } = require('./services/leadsBotLiveness');
 
 const DB_DRAIN_TIMEOUT_MS = 5000;
-const CHILD_STOP_TIMEOUT_MS = 10_000;
-const CHILD_RESTART_BASE_MS = 2_000;
-const CHILD_RESTART_MAX_MS = 60_000;
-
-// Circuit breaker: if a child crashes MAX_RAPID_CRASHES times within
-// RAPID_CRASH_WINDOW_MS, stop restarting it permanently. This prevents
-// config errors (e.g. bad tokens) from creating an infinite restart loop
-// that eats all available memory and OOM-kills the entire instance.
-const MAX_RAPID_CRASHES = 5;
-const RAPID_CRASH_WINDOW_MS = 3 * 60_000; // 3 minutes
+// The restart backoff, the circuit breaker and the stop-then-kill are shared
+// with the Recruiter Assistant's supervisor (services/process/childProcess.js).
+const {
+  CHILD_RESTART_BASE_MS,
+  CHILD_RESTART_MAX_MS,
+  isCircuitBroken,
+  writeChildOutput,
+  killWithEscalation,
+} = require('./services/process/childProcess');
+const recruiterAssistant = require('./services/recruiterAssistant/worker');
 
 // NOTE: The Samsara safety-event poller used to be spawned here as a Node child
 // process. It has been moved out of this repository entirely and now runs from
@@ -62,23 +62,6 @@ let leadsRestartDelayMs = CHILD_RESTART_BASE_MS;
 const leadsCrashTimestamps = [];
 let leadsCircuitOpen = false;
 let isShuttingDown = false;
-
-function isCircuitBroken(timestamps, label) {
-  const now = Date.now();
-  // Remove old entries outside the window
-  while (timestamps.length && timestamps[0] < now - RAPID_CRASH_WINDOW_MS) {
-    timestamps.shift();
-  }
-  timestamps.push(now);
-  if (timestamps.length >= MAX_RAPID_CRASHES) {
-    console.error(
-      `[${label}] CIRCUIT BREAKER OPEN: ${timestamps.length} crashes in ${Math.round(RAPID_CRASH_WINDOW_MS / 1000)}s. `
-      + `Child will NOT be restarted. Fix the root cause and redeploy.`
-    );
-    return true;
-  }
-  return false;
-}
 
 function isEnabled(name, defaultValue = true) {
   const value = process.env[name];
@@ -118,14 +101,6 @@ function assertDistinctTelegramPollingTokens() {
       }
     }
   }
-}
-
-function writeChildOutput(prefix, stream, writer) {
-  if (!stream) return;
-  stream.on('data', (chunk) => {
-    const text = String(chunk).trimEnd();
-    if (text) writer(`[${prefix}] ${text}`);
-  });
 }
 
 function scheduleLeadsRestart(reason) {
@@ -252,41 +227,6 @@ function startLeadsBot() {
   }
 }
 
-function killWithEscalation(child, label) {
-  return new Promise((resolve) => {
-    if (!child || child.exitCode !== null) {
-      resolve();
-      return;
-    }
-
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(forceTimer);
-      resolve();
-    };
-    const forceTimer = setTimeout(() => {
-      console.warn(`[${label}] SIGTERM grace period expired; sending SIGKILL`);
-      try {
-        child.kill('SIGKILL');
-      } catch (error) {
-        console.error(`[${label}] SIGKILL failed:`, error);
-      }
-      finish();
-    }, CHILD_STOP_TIMEOUT_MS);
-    forceTimer.unref?.();
-
-    child.once('exit', finish);
-    try {
-      child.kill('SIGTERM');
-    } catch (error) {
-      console.error(`[${label}] SIGTERM failed:`, error);
-      finish();
-    }
-  });
-}
-
 function isTelegramPollingConflict(err) {
   const description = err?.response?.description || err?.message || '';
   return err?.response?.error_code === 409
@@ -320,6 +260,7 @@ async function shutdownAll(signal = 'SIGTERM', exitCode = 0) {
     Promise.resolve().then(() => stopBot(signal)),
     stopServer(),
     killWithEscalation(leadsProcess, 'LEADS'),
+    recruiterAssistant.stopRecruiterAssistant(),
   ]);
 
   try {
@@ -366,6 +307,8 @@ async function start() {
   startBackgroundServices({ telegram: bot.telegram });
   await startFacebookWebhookWorker();
   startLeadsBot();
+  // Off unless switched on in Settings → Recruiter Assistant; never throws.
+  await recruiterAssistant.reconcileRecruiterAssistant('boot');
   startMemoryWatchdog();
 }
 

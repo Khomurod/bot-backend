@@ -126,6 +126,13 @@ permission can be granted to a lesser role by mistake, and here that would hand
 over every credential the deployment has. Every other account gets a 403 and
 the screen says so in words.
 
+### Settings → Recruiter Assistant is gated by ROLE (December 2026)
+
+`/api/settings/recruiter-assistant*` (`docs/architecture/recruiter-assistant.md`)
+is `super_admin` by role as well: the Telegram session stored there opens the
+owner's whole personal account. In Telegram, `/recruiter` and its Pause /
+Resume buttons obey only the saved owner's numeric id, in a private chat.
+
 ### Monitoring → Logs is gated by ROLE too (November 2026)
 
 `GET /api/activity-log` — who changed what in Bitrix, and why — is

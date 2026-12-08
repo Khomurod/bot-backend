@@ -1,0 +1,42 @@
+/**
+ * Recruiter Assistant — admin API client (Settings → Recruiter Assistant).
+ *
+ * Every answer is the whole page's view: `{ settings, missing, models,
+ * availableModes, worker, spentTodayUsd, recent }`. Credentials go one way
+ * only: the server never sends a stored value back. The test message answers
+ * `{ ok: false, message }` with HTTP 200 when Telegram refused it.
+ */
+
+import { API_BASE, getHeaders, handleApiError } from './http';
+
+const BASE = `${API_BASE}/settings/recruiter-assistant`;
+const JSON_HEADERS = () => ({ ...getHeaders(), 'Content-Type': 'application/json' });
+
+async function call(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) { await handleApiError(res); }
+  return res.json();
+}
+
+export function getRecruiterAssistant() {
+  return call(BASE, { headers: getHeaders() });
+}
+
+/** Save. Omitted fields keep their stored value. */
+export function updateRecruiterAssistant(payload) {
+  return call(BASE, { method: 'PUT', headers: JSON_HEADERS(), body: JSON.stringify(payload) });
+}
+
+/** Store any of the four credentials; an empty field keeps the stored one. */
+export function saveRecruiterAssistantCredentials(payload) {
+  return call(`${BASE}/credentials`, { method: 'PUT', headers: JSON_HEADERS(), body: JSON.stringify(payload) });
+}
+
+export function clearRecruiterAssistantCredentials() {
+  return call(`${BASE}/credentials`, { method: 'DELETE', headers: getHeaders() });
+}
+
+/** Message the saved owner through the Wenze bot, to prove it can reach them. */
+export function sendRecruiterAssistantTestMessage() {
+  return call(`${BASE}/test-message`, { method: 'POST', headers: getHeaders() });
+}

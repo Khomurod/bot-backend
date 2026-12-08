@@ -4,7 +4,7 @@
 # docs/deployment/hostinger-coolify.md.
 FROM node:20-bookworm-slim
 
-# python3 for the leads-bot child, tini to reap it and forward signals,
+# python3 for the leads-bot and Recruiter Assistant children, tini to reap them and forward signals,
 # curl for the platform health check.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 python3-venv tini curl ca-certificates \
@@ -19,6 +19,11 @@ WORKDIR /app
 
 COPY leads-bot/requirements.txt leads-bot/requirements.txt
 RUN pip install --no-cache-dir -r leads-bot/requirements.txt
+# The Recruiter Assistant worker (recruiter-assistant/, the owner's Telegram
+# account; docs/architecture/recruiter-assistant.md), in the same venv. It is
+# only started when switched on in Settings → Recruiter Assistant.
+COPY recruiter-assistant/requirements.txt recruiter-assistant/requirements.txt
+RUN pip install --no-cache-dir -r recruiter-assistant/requirements.txt
 
 # Dependencies before source, so a code-only change reuses these layers.
 # --ignore-scripts skips the root postinstall (the admin build), which needs

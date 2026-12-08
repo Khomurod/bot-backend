@@ -1,0 +1,307 @@
+"""Read, decide, record. The worker's whole job in stage 1 (shadow).
+
+No Telethon and no Anthropic here: the reader, the brain and the hub are
+handed in, so the tests drive this with fakes. Every rule below is from
+docs/architecture/recruiter-assistant.md:
+
+- Nothing is decided unless mode is 'shadow', not paused, and the schedule is
+  open. Outside that, NO cursor moves, so nothing is lost: when the schedule
+  opens (or the worker starts inside it) every chat is caught up from its
+  cursor.
+- A chat seen for the first time starts at its newest message: history is
+  never answered.
+- A chat is answered only when the newest message is not the owner's. If the
+  owner already answered, the cursor just moves past it.
+- In a group, only messages that reply to the owner or mention the owner are
+  for the owner; the rest of a busy group costs nothing.
+- At the daily limit no model is asked and the cursor stays, so the chat is
+  handled when the money is back. The owner is told once a day.
+"""
+import asyncio
+import uuid
+from collections import Counter
+
+import decisions
+import prefilter
+import pricing
+import prompts
+import schedule
+
+HISTORY = 20
+SCAN_LIMIT = 200
+
+
+class Pipeline:
+    def __init__(self, reader, brain, hub, *, clock=schedule.utcnow, log=print, new_key=None):
+        self.reader = reader
+        self.brain = brain
+        self.hub = hub
+        self.clock = clock
+        self.log = log
+        self.new_key = new_key or (lambda: uuid.uuid4().hex)
+        self.settings = {}
+        self.cursors = {}
+        self.folder_ids = set()
+        self.spent_today = 0.0
+        self.was_open = False
+        self.last_scan = {}
+        self.last_event_at = None
+        self.retry_chats = set()
+        self._locks = {}
+
+    # ---- state --------------------------------------------------------------
+
+    async def load(self):
+        await self.refresh_settings()
+        self.cursors = {str(k): int(v) for k, v in (await self.hub.cursors()).items()}
+
+    async def refresh_settings(self):
+        self.settings = await self.hub.settings() or {}
+        self.spent_today = float(self.settings.get("spentTodayUsd") or 0)
+
+    async def refresh_folder(self):
+        self.folder_ids = set(await self.reader.folder_peer_ids(self.settings.get("watchFolderId")))
+        await self.start_new_chats()
+
+    async def start_new_chats(self):
+        """Give every chat it reads a cursor at its newest message, before anything arrives.
+
+        Otherwise the first message of a chat just added to the folder would be
+        taken for history and never answered.
+        """
+        for chat_id in sorted(self.watched_ids() | set(self.scan_ids())):
+            if str(chat_id) in self.cursors:
+                continue
+            try:
+                await self._advance(chat_id, await self.reader.newest_id(chat_id))
+            except Exception as err:  # noqa: BLE001 - one unreadable chat must not stop the rest
+                self.log(f"[RA] could not start chat {chat_id}: {type(err).__name__}")
+
+    def scan_ids(self):
+        return [int(x) for x in self.settings.get("scanChatIds") or []]
+
+    def watched_ids(self):
+        extra = {int(x) for x in self.settings.get("watchChatIds") or []}
+        return (self.folder_ids | extra) - set(self.scan_ids())
+
+    def active(self):
+        return self.settings.get("mode") == "shadow" and not self.settings.get("paused")
+
+    def open_now(self):
+        return self.active() and schedule.is_open(self.clock(), self.settings.get("schedule"), self.settings.get("timezone"))
+
+    def budget_ok(self):
+        return pricing.budget_left(self.spent_today, self.settings.get("dailyBudgetUsd")) > 0
+
+    def _limits(self):
+        return {"max_cpm": self.settings.get("maxCpm") or 85, "max_fee_usd": self.settings.get("maxFeeUsd") or 0}
+
+    def _lock(self, chat_id):
+        return self._locks.setdefault(chat_id, asyncio.Lock())
+
+    async def _advance(self, chat_id, message_id):
+        if not message_id:
+            return
+        key = str(chat_id)
+        if self.cursors.get(key, -1) >= int(message_id):
+            return
+        await self.hub.advance_cursor(chat_id, message_id)
+        self.cursors[key] = int(message_id)
+
+    async def _record(self, source, chat_id, info, message_ids, outcome, decision=None, answer=None, cost=0.0, key=None):
+        usage = (answer or {}).get("usage") or {}
+        event = {
+            "eventKey": key or self.new_key(),
+            "mode": self.settings.get("mode") or "off",
+            "source": source,
+            "chatId": str(chat_id) if chat_id is not None else None,
+            "chatTitle": (info or {}).get("title"),
+            "messageIds": [str(i) for i in message_ids],
+            "outcome": outcome,
+            "action": (decision or {}).get("action"),
+            "draft": {k: v for k, v in (decision or {}).items() if k in ("messages", "message_id", "author_id", "held_by")} or None,
+            "reason": (decision or {}).get("reason"),
+            "model": (answer or {}).get("model"),
+            "inputTokens": usage.get("input_tokens", 0),
+            "outputTokens": usage.get("output_tokens", 0),
+            "cacheReadTokens": usage.get("cache_read_tokens", 0),
+            "cacheWriteTokens": usage.get("cache_write_tokens", 0),
+            "costUsd": cost,
+        }
+        self.last_event_at = self.clock().isoformat()
+        return await self.hub.record(event)
+
+    async def _budget_reached(self):
+        day = schedule.local_date(self.clock(), self.settings.get("timezone"))
+        reason = f"The daily limit of ${float(self.settings.get('dailyBudgetUsd') or 0):g} is reached; no model is asked until tomorrow."
+        await self._record("system", None, None, [], "budget_reached", {"reason": reason}, key=f"budget:{day}")
+
+    async def _ask(self, job, user_text):
+        model = self.settings.get("model")
+        system = prompts.system_blocks(self.settings, job)
+        ask = self.brain.decide_chat if job == "chat" else self.brain.pick_posts
+        answer = await ask(model, system, user_text)
+        cost = pricing.cost_usd(model, answer.get("usage"))
+        self.spent_today += cost
+        return answer, cost
+
+    # ---- a conversation ---------------------------------------------------
+
+    async def on_chat_quiet(self, chat_id):
+        """The debouncer's handler: a watched chat has been quiet for a few seconds."""
+        if chat_id in self.watched_ids():
+            await self.handle_chat(chat_id, "chat")
+
+    async def handle_chat(self, chat_id, source):
+        async with self._lock(chat_id):
+            await self._handle_chat(chat_id, source)
+
+    async def _handle_chat(self, chat_id, source):
+        if not self.open_now():
+            return
+        key = str(chat_id)
+        if key not in self.cursors:
+            await self._advance(chat_id, await self.reader.newest_id(chat_id))
+            return
+        # One read serves both: the last messages for the model, and which are new.
+        history = await self.reader.history(chat_id, HISTORY)
+        new = [m for m in history if m.id > self.cursors[key]]
+        if not new:
+            return
+        newest = new[-1]
+        if newest.from_owner:
+            await self._advance(chat_id, newest.id)
+            return
+        info = await self.reader.chat_info(chat_id)
+        if not info.get("is_private"):
+            owner_ids = {m.id for m in history if m.from_owner}
+            if not any(m.mentions_owner or m.reply_to in owner_ids for m in new if not m.from_owner):
+                await self._advance(chat_id, newest.id)
+                return
+        if not self.budget_ok():
+            await self._budget_reached()
+            return
+        answer, cost = await self._ask("chat", prompts.chat_user_text(info, history))
+        if answer.get("problem") and not answer.get("usage"):
+            # The model could not be reached: nothing was paid; the next tick tries again.
+            self.retry_chats.add(chat_id)
+            self.log(f"[RA] chat {chat_id} postponed: {answer['problem']}")
+            return
+        if answer.get("problem"):
+            decision = decisions.ask_owner(f"Not sure what to do: {answer['problem']}.")
+        else:
+            decision = decisions.finalize_chat(answer.get("text"), **self._limits())
+        await self._record(source, chat_id, info, [m.id for m in new], "decided", decision, answer, cost)
+        await self._advance(chat_id, newest.id)
+
+    # ---- a recruiter group, on the timer ----------------------------------
+
+    async def scan_group(self, chat_id, source="scan"):
+        async with self._lock(chat_id):
+            await self._scan_group(chat_id, source)
+
+    async def _scan_group(self, chat_id, source):
+        if not self.open_now():
+            return
+        key = str(chat_id)
+        if key not in self.cursors:
+            await self._advance(chat_id, await self.reader.newest_id(chat_id))
+            return
+        posts = await self.reader.messages_after(chat_id, self.cursors[key], limit=SCAN_LIMIT)
+        if not posts:
+            return
+        newest_id = posts[-1].id
+        candidates = [p for p in posts if not p.from_owner and p.text.strip()]
+        if not candidates:
+            await self._advance(chat_id, newest_id)
+            return
+        s = self.settings
+        dropped = Counter()
+        kept = []
+        for post in candidates:
+            reasons = prefilter.reasons_to_drop(
+                post.text, max_cpm=s.get("maxCpm") or 85, min_years=s.get("minExperienceYears") or 2,
+                max_age=s.get("maxDriverAge") or 60, max_percent=s.get("maxPercentPay") or 0)
+            if reasons:
+                dropped.update(reasons)
+            else:
+                kept.append(post)
+        info = await self.reader.chat_info(chat_id)
+        summary = f"{len(candidates)} new posts; {len(candidates) - len(kept)} dropped by the rules"
+        if dropped:
+            summary += " (" + ", ".join(f"{reason}: {n}" for reason, n in dropped.most_common()) + ")"
+        if not kept:
+            await self._record(source, chat_id, info, [p.id for p in candidates], "filtered", {"reason": summary + "."})
+            await self._advance(chat_id, newest_id)
+            return
+        if not self.budget_ok():
+            await self._budget_reached()
+            return
+        answer, cost = await self._ask("scan", prompts.scan_user_text(info, kept))
+        if answer.get("problem") and not answer.get("usage"):
+            # The model could not be reached: nothing was paid, so try again next time.
+            self.log(f"[RA] scan of {chat_id} postponed: {answer['problem']}")
+            return
+        try:
+            matches = [] if answer.get("problem") else decisions.finalize_scan(answer.get("text"), [p.id for p in kept], **self._limits())
+        except decisions.ParseError as err:
+            matches = []
+            answer = {**answer, "problem": str(err)}
+        by_id = {p.id: p for p in kept}
+        for match in matches:
+            post = by_id[match["message_id"]]
+            match["author_id"] = str(post.sender_id) if post.sender_id else None
+            await self._record(source, chat_id, info, [post.id], "decided", match)
+        summary += f"; {len(kept)} read by the model, {len(matches)} picked"
+        if answer.get("problem"):
+            summary += f" ({answer['problem']})"
+        await self._record(source, chat_id, info, [p.id for p in kept], "decided", {"action": "silent", "reason": summary + "."}, answer, cost)
+        await self._advance(chat_id, newest_id)
+
+    # ---- the clock -----------------------------------------------------------
+
+    async def catch_up(self):
+        for chat_id in sorted(self.watched_ids()):
+            await self._safely(self.handle_chat(chat_id, "catch_up"), chat_id)
+        for chat_id in self.scan_ids():
+            await self._safely(self.scan_group(chat_id, "catch_up"), chat_id)
+            self.last_scan[chat_id] = self.clock()
+
+    async def tick(self):
+        """Once a minute: fresh settings, catch up when the window opens, scans on their interval."""
+        await self.refresh_settings()
+        now_open = self.open_now()
+        if now_open and not self.was_open:
+            self.was_open = True
+            await self.catch_up()
+            return
+        self.was_open = now_open
+        if not now_open:
+            return
+        for chat_id in sorted(self.retry_chats):
+            self.retry_chats.discard(chat_id)
+            await self._safely(self.handle_chat(chat_id, "chat"), chat_id)
+        interval = int(self.settings.get("scanIntervalMinutes") or 30) * 60
+        now = self.clock()
+        for chat_id in self.scan_ids():
+            last = self.last_scan.get(chat_id)
+            if last is None or (now - last).total_seconds() >= interval:
+                self.last_scan[chat_id] = now
+                await self._safely(self.scan_group(chat_id), chat_id)
+
+    async def _safely(self, coroutine, chat_id):
+        try:
+            await coroutine
+        except Exception as err:  # noqa: BLE001 - one chat's failure must not stop the rest
+            self.log(f"[RA] chat {chat_id} failed: {type(err).__name__}: {err}")
+
+    def status(self):
+        return {
+            "mode": self.settings.get("mode"),
+            "paused": bool(self.settings.get("paused")),
+            "open": self.was_open,
+            "watchedChats": len(self.watched_ids()),
+            "scanChats": len(self.scan_ids()),
+            "spentTodayUsd": round(self.spent_today, 4),
+            "lastEventAt": self.last_event_at,
+        }

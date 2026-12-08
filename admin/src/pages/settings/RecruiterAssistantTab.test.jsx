@@ -1,0 +1,108 @@
+/**
+ * Settings → Recruiter Assistant.
+ *
+ * Shadow stays disabled while anything is missing (the server says what, and
+ * refuses it too); credentials go one way only and the fields empty after a
+ * save; a person who has not pressed Start is told so. Made-up ids.
+ */
+import React from "react";
+import { expect, test, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import RecruiterAssistantTab from "./RecruiterAssistantTab";
+import * as api from "../../api";
+
+vi.mock("../../api", () => ({
+  getRecruiterAssistant: vi.fn(),
+  updateRecruiterAssistant: vi.fn(),
+  saveRecruiterAssistantCredentials: vi.fn(),
+  clearRecruiterAssistantCredentials: vi.fn(),
+  sendRecruiterAssistantTestMessage: vi.fn(),
+}));
+
+const DAY = { from: "06:00", to: "21:00" };
+const SETTINGS = {
+  mode: "off", paused: false, timezone: "America/Chicago",
+  schedule: { mon: DAY, tue: DAY, wed: DAY, thu: DAY, fri: DAY, sat: DAY, sun: DAY },
+  model: "claude-sonnet-5-5", dailyBudgetUsd: 5, scanIntervalMinutes: 30, scanChatIds: [], watchFolderId: null,
+  watchChatIds: [], rulesText: "", maxCpm: 85, minExperienceYears: 2, maxDriverAge: 60, maxPercentPay: 30,
+  maxFeeUsd: 0, ownerTelegramId: null,
+  ownerVerifiedAt: null, notifyDrafts: true,
+  credentials: { telegramApiId: false, telegramApiHash: false, telegramSession: false, anthropicKey: false, canStore: true, unreadable: false },
+};
+const VIEW = {
+  settings: SETTINGS,
+  missing: ["Save the owner and send the test message.", "Enter the Anthropic API key."],
+  models: [{ id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (recommended)" }],
+  availableModes: ["off", "shadow"],
+  worker: { running: false, blocked: "switched off (Settings → Recruiter Assistant)" },
+  spentTodayUsd: 0,
+  recent: [],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.getRecruiterAssistant.mockResolvedValue(VIEW);
+  api.updateRecruiterAssistant.mockImplementation(async (patch) => ({ ...VIEW, settings: { ...SETTINGS, ...patch } }));
+  api.saveRecruiterAssistantCredentials.mockResolvedValue(VIEW);
+});
+
+test("off by default; Shadow is disabled and the page says what is missing", async () => {
+  render(<RecruiterAssistantTab />);
+  const shadow = await screen.findByLabelText(/Shadow: reads and drafts, sends nothing/i);
+  expect(shadow).toBeDisabled();
+  expect(screen.getByLabelText(/^Off$/)).toBeChecked();
+  expect(screen.getByText(/Enter the Anthropic API key/)).toBeTruthy();
+});
+
+test("Shadow can be chosen once nothing is missing, and saves only the mode", async () => {
+  api.getRecruiterAssistant.mockResolvedValue({ ...VIEW, missing: [] });
+  render(<RecruiterAssistantTab />);
+  fireEvent.click(await screen.findByLabelText(/Shadow: reads and drafts/i));
+  await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ mode: "shadow" }));
+});
+
+test("credentials are sent once and the fields are emptied after the save", async () => {
+  render(<RecruiterAssistantTab />);
+  const key = await screen.findByLabelText(/Anthropic API key/i);
+  fireEvent.change(key, { target: { value: "sk-ant-test-made-up-value-1234567890" } });
+  fireEvent.click(screen.getAllByRole("button", { name: /^Save$/ })[1]);
+  await waitFor(() => expect(api.saveRecruiterAssistantCredentials).toHaveBeenCalledWith({
+    telegramApiId: "", telegramApiHash: "", telegramSession: "", anthropicKey: "sk-ant-test-made-up-value-1234567890",
+  }));
+  await waitFor(() => expect(screen.getByLabelText(/Anthropic API key/i)).toHaveValue(""));
+});
+
+test("a failed credentials save keeps what was typed", async () => {
+  api.saveRecruiterAssistantCredentials.mockRejectedValue(new Error('The Anthropic API key starts with "sk-ant-".'));
+  render(<RecruiterAssistantTab />);
+  const key = await screen.findByLabelText(/Anthropic API key/i);
+  fireEvent.change(key, { target: { value: "wrong" } });
+  fireEvent.click(screen.getAllByRole("button", { name: /^Save$/ })[1]);
+  expect(await screen.findByText(/starts with "sk-ant-"/)).toBeTruthy();
+  expect(screen.getByLabelText(/Anthropic API key/i)).toHaveValue("wrong");
+});
+
+test("the owner is numbers only, and a person who has not pressed Start is told so", async () => {
+  api.getRecruiterAssistant.mockResolvedValue({ ...VIEW, settings: { ...SETTINGS, ownerTelegramId: "1234567" } });
+  api.sendRecruiterAssistantTestMessage.mockResolvedValue({ ok: false, message: "This person has not pressed Start on the bot yet." });
+  render(<RecruiterAssistantTab />);
+  const input = await screen.findByLabelText(/Your Telegram user ID/i);
+  fireEvent.change(input, { target: { value: "12a3" } });
+  expect(input).toHaveValue("123");
+  fireEvent.change(input, { target: { value: "1234567" } });
+  fireEvent.click(screen.getByRole("button", { name: /Send test message/i }));
+  expect(await screen.findByText(/has not pressed Start on the bot yet/)).toBeTruthy();
+});
+
+test("a closed day is saved as null and the hours as typed", async () => {
+  render(<RecruiterAssistantTab />);
+  fireEvent.click(await screen.findByLabelText(/^Sunday$/));
+  fireEvent.change(screen.getByLabelText(/Monday from/i), { target: { value: "07:00" } });
+  const saves = screen.getAllByRole("button", { name: /^Save$/ });
+  fireEvent.click(saves[saves.length - 1]);
+  await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalled());
+  const patch = api.updateRecruiterAssistant.mock.calls[0][0];
+  expect(patch.schedule.sun).toBeNull();
+  expect(patch.schedule.mon).toEqual({ from: "07:00", to: "21:00" });
+  expect(patch.model).toBe("claude-sonnet-5-5");
+});

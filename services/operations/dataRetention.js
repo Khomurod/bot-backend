@@ -57,6 +57,11 @@ const DEFAULT_WINDOWS = Object.freeze({
    */
   truckPhotoDays: 30,
   /**
+   * Recruiter Assistant decisions: what it would have answered recruiters, with
+   * their words (docs/architecture/recruiter-assistant.md).
+   */
+  recruiterAssistantDays: 90,
+  /**
    * Monitoring → Logs (owner, 14 November 2026): an entry is kept a year, and
    * the driver's / candidate's name in it only 60 days — then only the ids
    * remain (docs/architecture/activity-log.md).
@@ -161,6 +166,12 @@ async function runDataRetentionPass({ windows = {}, deps = defaultDeps() } = {})
   await attempt('truckPhotos', () => sql(
     `DELETE FROM driver_group_photos WHERE sent_at < NOW() - ($1 || ' days')::interval`,
     [String(w.truckPhotoDays)]
+  ));
+
+  // The Recruiter Assistant's decisions, recruiters' words included.
+  await attempt('recruiterAssistant', () => sql(
+    `DELETE FROM recruiter_assistant_events WHERE created_at < NOW() - ($1 || ' days')::interval`,
+    [String(w.recruiterAssistantDays)]
   ));
 
   // The activity log: names out after 60 days (the row and its ids stay),

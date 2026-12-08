@@ -1,0 +1,116 @@
+'use strict';
+
+/**
+ * Recruiter Assistant: a decision the worker reports, checked, recorded once
+ * and — when the owner should hear about it — sent to the owner privately.
+ * docs/architecture/recruiter-assistant.md.
+ *
+ * The worker is our own code, but what it reports carries text recruiters
+ * wrote, so every field is checked and clipped here and nothing unknown is
+ * kept. The mode recorded is the hub's own setting, not the worker's word.
+ * A retried report (same `eventKey`) is recorded and told once.
+ */
+
+const settingsStore = require('../../database/recruiterAssistant/settings');
+const eventsStore = require('../../database/recruiterAssistant/events');
+const { noticeFor } = require('../../lib/recruiterAssistant/messages');
+const { safeSend } = require('../telegramHtml');
+
+const SOURCES = ['chat', 'scan', 'catch_up', 'system'];
+const OUTCOMES = ['decided', 'filtered', 'budget_reached', 'error'];
+const ACTIONS = ['reply', 'post_hiring', 'ask_owner', 'silent'];
+const KEY = /^[A-Za-z0-9:_-]{1,120}$/;
+const CHAT_ID = /^-?[1-9]\d{0,18}$/;
+const MESSAGE_ID = /^[1-9]\d{0,18}$/;
+
+class WorkerEventError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'WorkerEventError';
+    this.statusCode = 400;
+  }
+}
+
+function text(value, max) {
+  if (value === null || value === undefined) return null;
+  const s = String(value);
+  return s.length > max ? s.slice(0, max) : s;
+}
+
+function count(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= 50_000_000 ? n : 0;
+}
+
+function cleanDraft(draft) {
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
+  const out = {};
+  if (Array.isArray(draft.messages)) out.messages = draft.messages.slice(0, 5).map((m) => text(m, 500));
+  if (MESSAGE_ID.test(String(draft.message_id ?? ''))) out.message_id = Number(draft.message_id);
+  if (/^[1-9]\d{0,18}$/.test(String(draft.author_id ?? ''))) out.author_id = String(draft.author_id);
+  if (Array.isArray(draft.held_by)) out.held_by = draft.held_by.slice(0, 10).map((h) => text(h, 120));
+  return Object.keys(out).length ? out : null;
+}
+
+/** @returns {object} the event ready for the store; throws WorkerEventError. */
+function validate(body, mode) {
+  const b = body || {};
+  if (!KEY.test(String(b.eventKey || ''))) throw new WorkerEventError('eventKey');
+  if (!SOURCES.includes(b.source)) throw new WorkerEventError('source');
+  if (!OUTCOMES.includes(b.outcome)) throw new WorkerEventError('outcome');
+  if (b.action !== null && b.action !== undefined && !ACTIONS.includes(b.action)) throw new WorkerEventError('action');
+  if (b.chatId !== null && b.chatId !== undefined && !CHAT_ID.test(String(b.chatId))) throw new WorkerEventError('chatId');
+  const ids = Array.isArray(b.messageIds) ? b.messageIds.map(String) : [];
+  if (ids.length > 300 || ids.some((id) => !MESSAGE_ID.test(id))) throw new WorkerEventError('messageIds');
+  const cost = Number(b.costUsd || 0);
+  if (!Number.isFinite(cost) || cost < 0 || cost > 100) throw new WorkerEventError('costUsd');
+  return {
+    eventKey: b.eventKey,
+    mode,
+    source: b.source,
+    chatId: b.chatId === null || b.chatId === undefined ? null : String(b.chatId),
+    chatTitle: text(b.chatTitle, 200),
+    messageIds: ids,
+    outcome: b.outcome,
+    action: b.action || null,
+    draft: cleanDraft(b.draft),
+    reason: text(b.reason, 1000),
+    model: text(b.model, 100),
+    inputTokens: count(b.inputTokens),
+    outputTokens: count(b.outputTokens),
+    cacheReadTokens: count(b.cacheReadTokens),
+    cacheWriteTokens: count(b.cacheWriteTokens),
+    costUsd: cost,
+  };
+}
+
+/** Send the owner a private message. Never throws; true when it went out. */
+async function tellOwner(telegram, ownerTelegramId, message) {
+  if (!telegram || !ownerTelegramId || !message) return false;
+  try {
+    await safeSend(() => telegram.sendMessage(ownerTelegramId, message, { link_preview_options: { is_disabled: true } }), { maxAttempts: 3 });
+    return true;
+  } catch (err) {
+    const code = err?.response?.error_code || err?.code || 'error';
+    console.warn(`[RA] could not message the owner (${code})`);
+    return false;
+  }
+}
+
+/**
+ * Record one reported decision and tell the owner when it is worth telling.
+ * @returns {Promise<{inserted: boolean, notified: boolean}>}
+ */
+async function recordWorkerEvent(body, { telegram } = {}) {
+  const settings = await settingsStore.getSettings();
+  const event = validate(body, settings.mode);
+  const { inserted, event: stored } = await eventsStore.recordEvent(event);
+  if (!inserted) return { inserted: false, notified: false };
+  const message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts });
+  if (!message) return { inserted: true, notified: false };
+  const notified = await tellOwner(telegram, settings.ownerTelegramId, message);
+  if (notified) await eventsStore.markOwnerNotified(stored.id).catch(() => {});
+  return { inserted: true, notified };
+}
+
+module.exports = { WorkerEventError, validate, recordWorkerEvent, tellOwner };
