@@ -16,6 +16,8 @@ docs/architecture/recruiter-assistant.md:
   for the owner; the rest of a busy group costs nothing.
 - At the daily limit no model is asked and the cursor stays, so the chat is
   handled when the money is back. The owner is told once a day.
+- The model sees how the owner answered similar messages before (learner.py),
+  when there are any; a decision without them is still a decision.
 """
 import asyncio
 import uuid
@@ -32,10 +34,11 @@ SCAN_LIMIT = 200
 
 
 class Pipeline:
-    def __init__(self, reader, brain, hub, *, clock=schedule.utcnow, log=print, new_key=None):
+    def __init__(self, reader, brain, hub, *, clock=schedule.utcnow, log=print, new_key=None, learner=None):
         self.reader = reader
         self.brain = brain
         self.hub = hub
+        self.learner = learner
         self.clock = clock
         self.log = log
         self.new_key = new_key or (lambda: uuid.uuid4().hex)
@@ -247,7 +250,7 @@ class Pipeline:
         if not self.budget_ok():
             await self._budget_reached()
             return
-        answer, cost = await self._ask("chat", prompts.chat_user_text(info, history))
+        answer, cost = await self._ask("chat", prompts.chat_user_text(info, history, self._examples(chat_id, history)))
         if answer.get("problem") and not answer.get("usage"):
             # The model could not be reached: nothing was paid; the next tick tries again.
             self.retry_chats.add(chat_id)
@@ -259,6 +262,15 @@ class Pipeline:
             decision = self.check_recipients(decisions.finalize_chat(answer.get("text"), **self._limits()), chat_id)
         await self._record(source, chat_id, info, [m.id for m in new], "decided", decision, answer, cost)
         await self._advance(chat_id, newest.id)
+
+    def _examples(self, chat_id, history):
+        if not self.learner:
+            return ""
+        try:
+            return self.learner.similar_text(chat_id, history)
+        except Exception as err:  # noqa: BLE001 - a decision without examples is still a decision
+            self.log(f"[RA] past answers unavailable for chat {chat_id}: {type(err).__name__}")
+            return ""
 
     # ---- a recruiter group, on the timer ----------------------------------
 

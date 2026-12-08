@@ -23,3 +23,5 @@ class ChatMessage:
     sender_username: str = ""
     # Links and people the text points at: hidden URLs ("3rd party's referral") and @-mentions.
     links: tuple = ()
+    # A forward is somebody else's words, never learned from as the owner's (examples.py).
+    forwarded: bool = False

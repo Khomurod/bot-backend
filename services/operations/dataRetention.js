@@ -62,6 +62,12 @@ const DEFAULT_WINDOWS = Object.freeze({
    */
   recruiterAssistantDays: 90,
   /**
+   * The owner's own past answers to recruiters the assistant learns from
+   * (migration 0120), recruiters' words included: a year, by when it was said.
+   * The owner's /learn lessons are kept until the owner removes one.
+   */
+  recruiterAssistantExampleDays: 365,
+  /**
    * Monitoring → Logs (owner, 14 November 2026): an entry is kept a year, and
    * the driver's / candidate's name in it only 60 days — then only the ids
    * remain (docs/architecture/activity-log.md).
@@ -176,6 +182,10 @@ async function runDataRetentionPass({ windows = {}, deps = defaultDeps() } = {})
   await attempt('recruiterAssistantMessages', () => sql(
     `DELETE FROM recruiter_assistant_messages WHERE created_at < NOW() - ($1 || ' days')::interval`,
     [String(w.recruiterAssistantDays)]
+  ));
+  await attempt('recruiterAssistantExamples', () => sql(
+    `DELETE FROM recruiter_assistant_examples WHERE said_at < NOW() - ($1 || ' days')::interval`,
+    [String(w.recruiterAssistantExampleDays)]
   ));
 
   // The activity log: names out after 60 days (the row and its ids stay),

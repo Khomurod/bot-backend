@@ -31,7 +31,7 @@ stub('database/recruiterAssistant/settings.js', {
 stub('database/recruiterAssistant/events.js', { spentToday: async () => 0, listRecent: async () => [] });
 stub('database/recruiterAssistant/messages.js', {
   addOwnerMessage: async (channel, text) => { const m = { id: String(nextId++), channel, role: 'owner', text, status: 'pending' }; msgs.set(m.id, m); return { ...m }; },
-  answerDirectly: async (id, text) => { msgs.get(id).status = 'failed'; const m = { id: String(nextId++), channel: msgs.get(id).channel, role: 'assistant', text }; msgs.set(m.id, m); return { ...m }; },
+  answerDirectly: async (id, text, status = 'failed') => { msgs.get(id).status = status; const m = { id: String(nextId++), channel: msgs.get(id).channel, role: 'assistant', text }; msgs.set(m.id, m); return { ...m }; },
   answer: async (id, text, proposal) => {
     const owner = msgs.get(String(id));
     if (!owner || owner.status !== 'working') return null;
@@ -52,6 +52,13 @@ stub('database/recruiterAssistant/messages.js', {
   },
   markProposalFailed: async (id) => { msgs.get(String(id)).proposalStatus = 'rejected'; },
   stuck: async () => [],
+});
+const lessons = [];
+stub('database/recruiterAssistant/learning.js', {
+  addLesson: async (source, text, context) => { const l = { id: String(lessons.length + 1), source, text, context, active: true, createdAt: new Date() }; lessons.push(l); return l; },
+  activeLessons: async () => lessons.filter((l) => l.active),
+  removeLesson: async (id) => { const l = lessons.find((x) => x.id === String(id) && x.active); if (l) l.active = false; return Boolean(l); },
+  examplesSummary: async () => ({ count: 7, lastAdded: null, newest: null }),
 });
 const reconciles = [];
 const worker = { workerStatus: () => ({ running: true }), reconcileRecruiterAssistant: async (r) => reconciles.push(r) };

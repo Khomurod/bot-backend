@@ -21,6 +21,7 @@ vi.mock("../../api", () => ({
   getRecruiterAssistantChat: vi.fn(),
   sendRecruiterAssistantChat: vi.fn(),
   decideRecruiterAssistantProposal: vi.fn(),
+  removeRecruiterAssistantLesson: vi.fn(),
 }));
 
 const DAY = { from: "06:00", to: "21:00" };
@@ -179,4 +180,18 @@ test("a contact is added by name and Telegram id, and saved as a list", async ()
   const saves = screen.getAllByRole("button", { name: /^Save$/ });
   fireEvent.click(saves[3]);
   await waitFor(() => expect(api.updateRecruiterAssistant).toHaveBeenCalledWith({ contacts: [{ name: "Dispatch John", chatId: "123456789" }] }));
+});
+
+test("what it learned: the lessons in the owner's words, Remove, and the count of past answers", async () => {
+  const lesson = { id: "3", text: "Не пиши «bro»", source: "bot", createdAt: "2026-12-08T10:00:00Z", context: "Draft: hi bro" };
+  api.getRecruiterAssistant.mockResolvedValue({ ...VIEW, learning: { lessons: [lesson], examples: { count: 42, newest: "2026-12-07T10:00:00Z" } } });
+  api.removeRecruiterAssistantLesson.mockResolvedValue({ ...VIEW, learning: { lessons: [], examples: { count: 42 } } });
+  render(<RecruiterAssistantTab />);
+  expect(await screen.findByText(/Не пиши «bro»/)).toBeTruthy();
+  expect(screen.getByText(/About a draft: Draft: hi bro/)).toBeTruthy();
+  expect(screen.getByText(/42 answers you gave recruiters/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(api.removeRecruiterAssistantLesson).toHaveBeenCalledWith("3"));
+  expect(await screen.findByText(/Lesson #3 removed/)).toBeTruthy();
+  expect(screen.getByText(/No lessons yet/)).toBeTruthy();
 });

@@ -69,9 +69,11 @@ class Hub:
         """Stage 3: drafts the owner approved, each claimed for this worker once."""
         return (await self._request("GET", "/approved")).get("items", [])
 
-    async def result(self, event_id, outcome, error=None):
-        # Safe to retry: only a draft still being sent moves.
-        return await self._request("POST", f"/events/{int(event_id)}/result", {"outcome": outcome, "error": error}, attempts=3)
+    async def result(self, event_id, outcome, error=None, sent=None):
+        # Safe to retry: only a draft still being sent moves. `sent` = the messages it put in
+        # Telegram, so they are never learned from as the owner's own answers.
+        body = {"outcome": outcome, "error": error, "sent": sent or []}
+        return await self._request("POST", f"/events/{int(event_id)}/result", body, attempts=3)
 
     async def inbox(self, wait=25):
         """The owner's new words; the hub holds the request up to `wait` seconds until one arrives."""
@@ -79,6 +81,14 @@ class Hub:
 
     async def answer(self, message_id, text, change):
         return await self._request("POST", f"/chat/{int(message_id)}/answer", {"text": text, "change": change}, attempts=3)
+
+    async def examples(self):
+        """Learning: the owner's past answers kept so far, and the messages never to learn from."""
+        return await self._request("GET", "/examples", attempts=2, timeout=60)
+
+    async def add_examples(self, pairs):
+        # Safe to retry: the hub keeps each answer message once.
+        return await self._request("POST", "/examples", {"pairs": pairs}, attempts=3)
 
     async def telegram_info(self, info):
         return await self._request("POST", "/telegram-info", info)

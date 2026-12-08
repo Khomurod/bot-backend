@@ -11,6 +11,7 @@ import HoursCard from "./recruiterAssistant/HoursCard";
 import RecentCard from "./recruiterAssistant/RecentCard";
 import ChatCard from "./recruiterAssistant/ChatCard";
 import ContactsCard from "./recruiterAssistant/ContactsCard";
+import LessonsCard from "./recruiterAssistant/LessonsCard";
 
 /**
  * Settings → Recruiter Assistant. docs/architecture/recruiter-assistant.md.
@@ -83,6 +84,11 @@ export default function RecruiterAssistantTab() {
     setMessage({ type: "success", text: words[out.outcome] || "Asked." });
   });
 
+  const removeLesson = (id) => run(async () => {
+    setView(await api.removeRecruiterAssistantLesson(id));
+    setMessage({ type: "success", text: `Lesson #${id} removed.` });
+  });
+
   const testMessage = () => run(async () => {
     const out = await api.sendRecruiterAssistantTestMessage();
     if (out.ok) {
@@ -110,6 +116,7 @@ export default function RecruiterAssistantTab() {
       <Banner message={message} />
       <StatusCard {...props} />
       <ChatCard onApplied={setView} />
+      <LessonsCard view={view} busy={busy} onRemove={removeLesson} />
       <OwnerCard {...props} onTest={testMessage} />
       <CredentialsCard {...props} onSave={saveCredentials} onClear={clearCredentials} />
       <SourcesCard {...props} onRefreshFolders={refreshFolders} />

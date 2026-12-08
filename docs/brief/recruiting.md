@@ -226,7 +226,10 @@ and nothing is sent; in **Ask me first** a draft is sent only after the owner
 presses ✅ under it, and only if the chat has not moved on meanwhile. The
 chats come from the owner's Telegram folders; the owner talks to it in plain
 words on the page or in the Wenze bot, and a change it proposes is applied only
-on the owner's ✅. Off by default; working hours with catch-up when they open; a daily
+on the owner's ✅. It learns: a message with `/learn` at its start or end is a
+lesson kept word for word and followed from then on (`/forget N` removes one),
+and it is shown how the owner answered similar messages before, read from the
+owner's own chats (never from what it sent itself). Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant
 (super admins). Its HIRING posts, in a later stage, are what Safety Approvals
 reads. Full rules: [`docs/architecture/recruiter-assistant.md`](../architecture/recruiter-assistant.md).

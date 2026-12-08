@@ -38,12 +38,15 @@ class FakeSender:
         if self.fail:
             raise RuntimeError("flood")
         self.calls.append(("reply", chat_id, messages))
+        return [900 + len(self.calls) * 10 + i for i in range(len(messages))]
 
     async def opener(self, group_id, post_id, messages):
         self.calls.append(("opener", group_id, post_id, messages))
+        return [700, None, 701][: len(messages) + 1]
 
     async def forward(self, to, from_chat, message_ids):
         self.calls.append(("forward", to, from_chat, message_ids))
+        return [800 + i for i in range(len(message_ids))]
 
 
 class FakeHub:
@@ -55,8 +58,9 @@ class FakeHub:
         items, self.items = self.items, []
         return items
 
-    async def result(self, event_id, outcome, error=None):
+    async def result(self, event_id, outcome, error=None, sent=None):
         self.results.append((event_id, outcome, error))
+        self.sent = sent
 
 
 def item(id_, **over):
@@ -78,6 +82,11 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         ]}
         await self.run_with([msg(7, DM)], [item("8", draft=draft)])
         self.assertEqual(self.sender.calls, [("forward", 424242, DM, [5, 6]), ("reply", 424242, ["approved by safety"])])
+        # Every message it put in Telegram is reported, so it is never learned from as the owner's words.
+        self.assertEqual(self.hub.sent, [
+            {"chatId": "424242", "messageId": "800"}, {"chatId": "424242", "messageId": "801"},
+            {"chatId": "424242", "messageId": "920"},
+        ])
         self.assertEqual(self.hub.results[0][1], "sent")
 
     async def test_a_hiring_post_never_writes_its_caption_into_the_recruiters_chat(self):

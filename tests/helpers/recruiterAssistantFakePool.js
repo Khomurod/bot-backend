@@ -5,7 +5,7 @@
  * Assistant stores (database/recruiterAssistant/*): the settings row, the
  * events and the cursors. It reads the SET list of an UPDATE the way Postgres
  * would ($n, NULL, NOW(), 'text'), so the stores' real SQL is exercised
- * without a database. The CHECKs that matter are enforced like the table's.
+ * without a database. Learning (migration 0120) keeps lessons and examples. The CHECKs that matter are enforced like the table's.
  * tests/recruiterAssistantStorePg.test.js runs the same stores on Postgres.
  */
 
@@ -110,9 +110,51 @@ function createFakePool() {
       db.cursors[chat] = String(Math.max(Number(db.cursors[chat] || 0), Number(id)));
       return { rows: [{ last_message_id: db.cursors[chat] }] };
     }
+    const learned = learningQuery(db, text, values);
+    if (learned) return learned;
     throw new Error(`fake pool: unexpected SQL ${text.slice(0, 60)}`);
   }
   return { db, pool: {}, query };
+}
+
+/** Learning (migration 0120): lessons, examples, and what the assistant sent. */
+function learningQuery(db, text, values) {
+  db.lessons ||= [];
+  db.examples ||= [];
+  if (/INSERT INTO recruiter_assistant_lessons/.test(text)) {
+    const row = { id: db.lessons.length + 1, created_at: new Date(), source: values[0], text: values[1], context: values[2], active: true };
+    db.lessons.push(row);
+    return { rows: [row] };
+  }
+  if (/FROM recruiter_assistant_lessons WHERE active/.test(text)) return { rows: db.lessons.filter((l) => l.active) };
+  if (/UPDATE recruiter_assistant_lessons SET active = FALSE/.test(text)) {
+    const l = db.lessons.find((x) => String(x.id) === String(values[0]) && x.active);
+    if (l) l.active = false;
+    return { rows: [], rowCount: l ? 1 : 0 };
+  }
+  if (/INSERT INTO recruiter_assistant_examples/.test(text)) {
+    if (db.examples.some((e) => e.chat_id === values[0] && e.owner_message_id === values[1])) return { rows: [], rowCount: 0 };
+    db.examples.push({
+      chat_id: values[0], owner_message_id: values[1], said_at: values[2], recruiter_text: values[3], owner_reply: values[4], created_at: new Date(),
+    });
+    return { rows: [], rowCount: 1 };
+  }
+  if (/COUNT\(\*\)::int AS n/.test(text)) {
+    const newest = db.examples.map((e) => e.said_at).sort().pop() || null;
+    return { rows: [{ n: db.examples.length, last_added: null, newest }] };
+  }
+  if (/FROM recruiter_assistant_examples ORDER BY said_at DESC/.test(text)) {
+    return { rows: [...db.examples].sort((a, b) => String(b.said_at).localeCompare(String(a.said_at))) };
+  }
+  if (/UPDATE recruiter_assistant_events SET sent_message_ids/.test(text)) {
+    const e = db.events.find((x) => String(x.id) === String(values[0]));
+    if (e) e.sent_message_ids = JSON.parse(values[1]);
+    return { rows: [], rowCount: e ? 1 : 0 };
+  }
+  if (/SELECT chat_id, sent_message_ids FROM recruiter_assistant_events/.test(text)) {
+    return { rows: db.events.filter((e) => e.sent_message_ids).map((e) => ({ chat_id: e.chat_id, sent_message_ids: e.sent_message_ids })) };
+  }
+  return null;
 }
 
 module.exports = { createFakePool, defaultRow };

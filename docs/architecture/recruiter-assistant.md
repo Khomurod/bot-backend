@@ -222,6 +222,8 @@ I have with Claude; I do not want to change code for every new idea."
   moves forward.
 - `recruiter_assistant_messages`: the owner's conversation with the assistant
   and its proposals. Kept 90 days.
+- `recruiter_assistant_lessons`: the owner's /learn lessons, kept until removed.
+  `recruiter_assistant_examples`: the owner's past answers, kept a year.
 
 ## Stage 3: "Ask me first" (migration 0116)
 
@@ -284,6 +286,46 @@ code for that."
 - In "Ask me first" the whole decision waits for one ✅ and the outbox does it
   in order; a failure names the step it stopped at. The owner's standing
   orders (`rules_append` from the chat) say when to do what.
+
+## Learning (migration 0120)
+
+The owner, 8 December 2026: "it must learn from my past chats, and when I write
+/learn at the start or the end of a text, it learns that, or stops making the
+mistake I noticed; in the Telegram bot and in the app."
+
+- **Lessons:** a message to the assistant (page chat box or the Wenze bot) that
+  starts or ends with `/learn` is a lesson (`lib/recruiterAssistant/learn.js`).
+  It is kept **word for word** in `recruiter_assistant_lessons` (no model
+  rewrites it) and answered at once by the hub, with the worker running or
+  not; it needs no ✅, since writing `/learn` is the owner's decision. In the
+  bot, a lesson sent as a reply to one of the assistant's messages (a draft)
+  keeps that message's text as its context. `/learn` alone lists the lessons;
+  `/forget N` (or Remove on the page) switches one off. Only the verified
+  owner in the bot, or a super administrator on the page.
+- **How a lesson acts:** the hub builds one block of the active lessons,
+  oldest first, and the worker reads it with its settings (within a minute),
+  right after the owner's rules in the cached system block. The model is told
+  a newer lesson wins over an older one and over the rules; the hard limits and
+  guards still win over everything. The owner's chat model sees the lessons too.
+  ✖ Skip on a draft says how to teach it.
+- **The owner's own past answers:** the worker (`recruiter-assistant/learner.py`,
+  `examples.py`) reads the watched chats, 90 days back at start and then the
+  last two days once a day, and finds each run of the owner's messages that
+  answers a run of somebody else's (in a group, only an answer that replies to
+  a message). It leaves out forwards, an answer more than a day later, the last
+  15 minutes, and **every message the assistant itself sent**: the outbox
+  reports their ids with each result (`recruiter_assistant_events.sent_message_ids`)
+  and the worker skips them. A send that fails halfway may not report the
+  messages it already sent; and messages sent from the owner's account by
+  earlier automations cannot be told apart from the owner's. Pairs go to the
+  hub (`POST /examples`, checked one by one) and are kept once each
+  (`UNIQUE (chat_id, owner_message_id)`), a year by when they were said.
+- **How past answers act:** with every chat decision the model is shown up to
+  four of the owner's past answers whose recruiter side shares the most telling
+  words with the new messages (none from what the chat itself already shows),
+  inside `<examples>`, as data: it answers the way the owner does, but the
+  rules, lessons and limits win. Reading leaves unread counters as they were;
+  learning writes nothing to Telegram.
 
 ## Not built yet
 

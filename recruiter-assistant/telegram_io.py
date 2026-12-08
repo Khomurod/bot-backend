@@ -95,6 +95,7 @@ class TelegramReader:
             mentions_owner=mentions,
             sender_username=(getattr(sender, "username", None) or "") if sender else "",
             links=self._links(message),
+            forwarded=getattr(message, "fwd_from", None) is not None,
         )
 
     @staticmethod
@@ -149,6 +150,16 @@ class TelegramReader:
     async def messages_after(self, chat_id, min_id, limit=100):
         """Messages newer than `min_id`, oldest first."""
         found = await self.client.get_messages(chat_id, min_id=int(min_id), limit=limit)
+        return [self._convert(m) for m in reversed(self._real(found))]
+
+    async def messages_since(self, chat_id, since, limit=1500):
+        """Messages sent after `since` (at most `limit`, the newest), oldest first. For learning."""
+        found = []
+        # A second between pages of history, so a long first read stays far from Telegram's limits.
+        async for message in self.client.iter_messages(chat_id, limit=limit, wait_time=1):
+            if message.date and message.date < since:
+                break
+            found.append(message)
         return [self._convert(m) for m in reversed(self._real(found))]
 
     async def history(self, chat_id, limit=20):

@@ -21,6 +21,7 @@ const workerService = require('../../services/recruiterAssistant/worker');
 const { recordWorkerEvent, WorkerEventError } = require('../../services/recruiterAssistant/events');
 const approvals = require('../../services/recruiterAssistant/approvals');
 const conversation = require('../../services/recruiterAssistant/conversation');
+const learning = require('../../services/recruiterAssistant/learning');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -28,7 +29,7 @@ const CHAT_ID = /^-?[1-9]\d{0,18}$/;
 const MESSAGE_ID = /^[1-9]\d{0,18}$/;
 
 /** What the worker is told: everything it needs to decide, and no credential. */
-function workerView(s, spentTodayUsd, refreshTelegram = false) {
+function workerView(s, spentTodayUsd, refreshTelegram = false, lessonsText = '') {
   return {
     mode: s.mode,
     paused: s.paused,
@@ -43,6 +44,7 @@ function workerView(s, spentTodayUsd, refreshTelegram = false) {
     contacts: s.contacts,
     watchChatIds: s.watchChatIds,
     rulesText: s.rulesText,
+    lessonsText,
     maxCpm: s.maxCpm,
     minExperienceYears: s.minExperienceYears,
     maxDriverAge: s.maxDriverAge,
@@ -74,8 +76,8 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
   router.get('/settings', async (req, res) => {
     try {
       const s = await settingsStore.getSettings();
-      const spent = await eventsStore.spentToday(s.timezone);
-      return res.json(workerView(s, spent, worker.refreshRequested()));
+      const [spent, lessonsText] = await Promise.all([eventsStore.spentToday(s.timezone), learning.lessonsForWorker()]);
+      return res.json(workerView(s, spent, worker.refreshRequested(), lessonsText));
     } catch (err) {
       return fail(res, err, 'settings');
     }
@@ -146,6 +148,25 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
     } catch (err) {
       if (err.statusCode === 400) return res.status(400).json({ error: 'invalid answer' });
       return fail(res, err, 'answer');
+    }
+  });
+
+  // Learning (migration 0120): the owner's past answers the worker read from
+  // Telegram, and what it must never learn from (messages the assistant sent).
+  router.get('/examples', async (req, res) => {
+    try {
+      return res.json(await learning.examplesForWorker());
+    } catch (err) {
+      return fail(res, err, 'examples');
+    }
+  });
+
+  router.post('/examples', async (req, res) => {
+    try {
+      return res.json(await learning.addFromWorker(req.body));
+    } catch (err) {
+      if (err instanceof learning.ExamplesError) return res.status(400).json({ error: 'invalid examples' });
+      return fail(res, err, 'examples');
     }
   });
 

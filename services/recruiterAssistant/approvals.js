@@ -20,6 +20,7 @@ const settingsStore = require('../../database/recruiterAssistant/settings');
 const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const { noticeFor, withStatus } = require('../../lib/recruiterAssistant/messages');
 const { isOwner } = require('./ownerControl');
+const learning = require('./learning');
 
 const CALLBACK_PATTERN = /^rasd:(\d{1,18}):([yn])$/;
 const MAX_CLAIM = 3;
@@ -82,13 +83,19 @@ async function claimForWorker({ telegram } = {}) {
   }));
 }
 
-/** The worker's report on one claimed draft. @returns {Promise<boolean>} whether it moved */
-async function reportFromWorker(id, { outcome, error } = {}, { telegram } = {}) {
+/**
+ * The worker's report on one claimed draft. `sent` lists the messages it put
+ * in Telegram, kept so they are never learned from as the owner's own answers.
+ * @returns {Promise<boolean>} whether it moved
+ */
+async function reportFromWorker(id, { outcome, error, sent } = {}, { telegram } = {}) {
   if (!/^\d{1,18}$/.test(String(id)) || !OUTCOMES.includes(outcome)) {
     const err = new Error('invalid result');
     err.statusCode = 400;
     throw err;
   }
+  // Before the move, so a report that is retried still records them.
+  await learning.recordSent(String(id), sent);
   const moved = await approvalsStore.finishSend(String(id), outcome, error);
   if (moved) await tellOutcome(telegram, moved);
   return Boolean(moved);

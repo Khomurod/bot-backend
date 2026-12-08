@@ -422,7 +422,7 @@
       "danger": "The *_encrypted columns open the owner's whole Telegram account and the Anthropic key: encrypted only under INTEGRATION_SECRET_KEY, never returned, logged or audited. CHECKs refuse any mode but off without a reached owner and all four credentials."
     },
     "recruiter_assistant_events": {
-      "purpose": "One row per Recruiter Assistant decision (or skip): the chat, what it would send, why, the model and its cost. The day's spend is the sum of cost_usd. Since migration 0116 also its status on the way to Telegram (recorded, awaiting the owner's answer, approved, sending, sent, failed, rejected, expired, stale) and the owner's notice it was shown in.",
+      "purpose": "One row per Recruiter Assistant decision (or skip): the chat, what it would send, why, the model and its cost. The day's spend is the sum of cost_usd. Since migration 0116 also its status on the way to Telegram (recorded, awaiting the owner's answer, approved, sending, sent, failed, rejected, expired, stale) and the owner's notice it was shown in; since 0120 sent_message_ids, the messages it put in Telegram, so they are never learned from as the owner's own answers.",
       "status": "active",
       "service": "bot (POST /api/internal/recruiter-assistant/events writes; dataRetention deletes after 90 days), admin (the latest decisions)",
       "sourceOfTruth": "The worker's reports, checked and clipped by services/recruiterAssistant/events.js; event_key makes a retried report a no-op.",
@@ -434,6 +434,20 @@
       "service": "bot (services/recruiterAssistant/conversation.js; the worker claims via GET /api/internal/recruiter-assistant/inbox; dataRetention deletes after 90 days), admin (Talk to the assistant)",
       "sourceOfTruth": "This table. A proposal changes nothing until the owner's ✅; applying it is a normal settings save.",
       "danger": "Holds the owner's words and what the assistant said about recruiters: kept 90 days only."
+    },
+    "recruiter_assistant_lessons": {
+      "purpose": "What the owner taught the Recruiter Assistant with /learn (migration 0120), in the owner's own words, with the draft it was about when it was sent as a reply to one. Every decision's prompt carries the active lessons; a newer one wins.",
+      "status": "active",
+      "service": "bot (services/recruiterAssistant/learning.js: /learn and /forget in the Wenze bot or the page chat; the worker reads them with its settings), admin (Settings -> Recruiter Assistant -> What it learned)",
+      "sourceOfTruth": "This table. A lesson is kept as written, never rewritten by a model; Remove or /forget N switches one off.",
+      "danger": "The context may quote a draft that names a recruiter. Kept until the owner removes the lesson."
+    },
+    "recruiter_assistant_examples": {
+      "purpose": "Pairs 'a recruiter wrote -> the owner answered' read by the Recruiter Assistant worker from the owner's own chats (migration 0120): 90 days back the first time, then every day. The most similar ones are shown to the model next to each new message.",
+      "status": "active",
+      "service": "bot (POST /api/internal/recruiter-assistant/examples writes, checked by services/recruiterAssistant/learning.js; GET hands them to the worker; dataRetention deletes after a year), admin (the count on What it learned)",
+      "sourceOfTruth": "The owner's Telegram chats. UNIQUE (chat_id, owner_message_id): reading a chat again adds nothing twice. Messages the assistant itself sent (recruiter_assistant_events.sent_message_ids) are never kept.",
+      "danger": "Holds recruiters' words and the owner's answers: kept a year by when they were said."
     },
     "recruiter_assistant_cursors": {
       "purpose": "The newest Telegram message the Recruiter Assistant handled, per chat.",

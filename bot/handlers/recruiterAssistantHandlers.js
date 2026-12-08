@@ -2,7 +2,8 @@
 
 /**
  * Recruiter Assistant in the Wenze bot's private chat: `/recruiter` shows the
- * owner the status card; its Pause / Resume / Refresh buttons act on it.
+ * owner the status card; its Pause / Resume / Refresh buttons act on it. The
+ * owner's words, /learn and /forget go to services/recruiterAssistant/conversation.js.
  * The decisions live in services/recruiterAssistant/ownerControl.js.
  *
  * Registered before the anonymous-feedback flow and the survey catch-all
@@ -16,6 +17,15 @@ const approvalService = require('../../services/recruiterAssistant/approvals');
 const conversationService = require('../../services/recruiterAssistant/conversation');
 const settingsStore = require('../../database/recruiterAssistant/settings');
 const { withStatus } = require('../../lib/recruiterAssistant/messages');
+const { parseTeaching } = require('../../lib/recruiterAssistant/learn');
+
+/** The bot's own message the owner answered (a draft notice), kept with a lesson. */
+function repliedBotText(ctx) {
+  const replied = ctx.message?.reply_to_message;
+  if (!replied || !replied.from?.is_bot) return null;
+  if (ctx.botInfo?.id && String(replied.from.id) !== String(ctx.botInfo.id)) return null;
+  return replied.text || replied.caption || null;
+}
 
 function registerRecruiterAssistantHandlers(bot, {
   control = ownerControl, approvals = approvalService, conversation = conversationService, settings = settingsStore,
@@ -50,10 +60,13 @@ function registerRecruiterAssistantHandlers(bot, {
   });
 
   // The owner's plain words in the private chat go to the assistant (migration
-  // 0118). Anything else, and anyone else, falls through untouched.
+  // 0118), and so do /learn and /forget (migration 0120): a lesson sent as a
+  // reply to a draft keeps that draft with it. Any other command, anything
+  // else, and anyone else, falls through untouched.
   bot.on('text', async (ctx, next) => {
     const text = ctx.message?.text || '';
-    if (ctx.chat?.type !== 'private' || text.startsWith('/')) return next();
+    if (ctx.chat?.type !== 'private') return next();
+    if (text.startsWith('/') && !parseTeaching(text)) return next();
     let s;
     try {
       s = await settings.getSettings();
@@ -64,7 +77,7 @@ function registerRecruiterAssistantHandlers(bot, {
     if (!s.ownerTelegramId || !s.ownerVerifiedAt || String(ctx.from?.id) !== String(s.ownerTelegramId)) return next();
     try {
       await ctx.sendChatAction('typing').catch(() => {});
-      await conversation.fromOwner({ channel: 'bot', text, telegram: ctx.telegram });
+      await conversation.fromOwner({ channel: 'bot', text, context: repliedBotText(ctx), telegram: ctx.telegram });
     } catch (err) {
       console.error('[RA] owner text failed:', err?.code || err?.message || String(err));
     }

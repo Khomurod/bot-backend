@@ -15,6 +15,8 @@ owner's hourly cap):
   owner allowed (`allowed_ids`) right before it is used.
 - Whatever happens is reported to the hub, which tells the owner. A failure
   is never retried by itself: the owner decides again.
+- The report lists every message it put in Telegram, even when a later step
+  failed, so learning (learner.py) never takes them for the owner's own words.
 """
 
 
@@ -33,14 +35,19 @@ class Outbox:
     async def run_once(self):
         items = await self.hub.approved()
         for item in items:
-            outcome, error = await self._send(item)
+            sent = []
+            outcome, error = await self._send(item, sent)
             try:
-                await self.hub.result(item["id"], outcome, error)
+                await self.hub.result(item["id"], outcome, error, sent)
             except Exception as err:  # noqa: BLE001 - the hub gives an unreported claim back as failed
                 self.log(f"[RA] could not report draft {item.get('id')}: {type(err).__name__}")
         return len(items)
 
-    async def _send(self, item):
+    @staticmethod
+    def _note(sent, chat_id, ids):
+        sent.extend({"chatId": str(chat_id), "messageId": str(i)} for i in ids or [] if i)
+
+    async def _send(self, item, sent):
         draft = item.get("draft") or {}
         messages = [m for m in draft.get("messages") or [] if str(m).strip()]
         actions = draft.get("actions") or []
@@ -51,7 +58,9 @@ class Outbox:
         step = "the reply"
         try:
             if draft.get("message_id"):
-                await self.sender.opener(int(item["chatId"]), int(draft["message_id"]), messages)
+                ids = await self.sender.opener(int(item["chatId"]), int(draft["message_id"]), messages)
+                if draft.get("author_id"):
+                    self._note(sent, draft["author_id"], ids)
                 return "sent", None
             chat_id = int(item["chatId"])
             # "messages" are words INTO this chat only for a reply; a HIRING post's caption
@@ -59,15 +68,15 @@ class Outbox:
             if messages and item.get("action", "reply") == "reply":
                 if not await self._still_current(chat_id, item.get("messageIds") or []):
                     return "stale", None
-                await self.sender.reply(chat_id, messages)
+                self._note(sent, chat_id, await self.sender.reply(chat_id, messages))
             for number, action in enumerate(actions, 1):
                 step = f"action {number}"
                 to = await self._recipient(action["to"], chat_id)
                 if action["type"] == "send":
-                    await self.sender.reply(to, action["messages"])
+                    self._note(sent, to, await self.sender.reply(to, action["messages"]))
                 else:
                     source = await self._recipient(action["from_chat"], chat_id)
-                    await self.sender.forward(to, source, action["message_ids"])
+                    self._note(sent, to, await self.sender.forward(to, source, action["message_ids"]))
             return "sent", None
         except NotAllowed as err:
             return "failed", f"{step}: {err}"
