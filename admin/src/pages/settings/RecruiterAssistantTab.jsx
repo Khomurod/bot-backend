@@ -9,6 +9,7 @@ import SourcesCard from "./recruiterAssistant/SourcesCard";
 import RulesCard from "./recruiterAssistant/RulesCard";
 import HoursCard from "./recruiterAssistant/HoursCard";
 import RecentCard from "./recruiterAssistant/RecentCard";
+import ChatCard from "./recruiterAssistant/ChatCard";
 
 /**
  * Settings → Recruiter Assistant. docs/architecture/recruiter-assistant.md.
@@ -107,6 +108,7 @@ export default function RecruiterAssistantTab() {
       </p>
       <Banner message={message} />
       <StatusCard {...props} />
+      <ChatCard onApplied={setView} />
       <OwnerCard {...props} onTest={testMessage} />
       <CredentialsCard {...props} onSave={saveCredentials} onClear={clearCredentials} />
       <SourcesCard {...props} onRefreshFolders={refreshFolders} />

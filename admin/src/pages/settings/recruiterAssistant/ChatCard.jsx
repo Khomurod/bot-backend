@@ -1,0 +1,119 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import * as api from "../../../api";
+
+const POLL_MS = 3000;
+
+function describe(proposal) {
+  if (!proposal) return null;
+  const lines = Object.entries(proposal.settings || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`);
+  if (proposal.rulesAppend) lines.push(`new standing order: ${proposal.rulesAppend}`);
+  if (proposal.rulesReplace) lines.push(`in the rules: "${proposal.rulesReplace.old}" becomes "${proposal.rulesReplace.new}"`);
+  return lines;
+}
+
+const STATUS = { applied: "✅ Applied", rejected: "✖ Not applied", expired: "⌛ Too old" };
+
+/**
+ * Talk to the assistant in plain words (migration 0118), like a chat. A change
+ * it proposes shows ✅ Apply / ✖ Cancel and is applied only on ✅. The same
+ * conversation is open in the Wenze bot's private chat.
+ */
+export default function ChatCard({ onApplied }) {
+  const [messages, setMessages] = useState([]);
+  const [running, setRunning] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const bottom = useRef(null);
+
+  const load = useCallback(async () => {
+    try {
+      const out = await api.getRecruiterAssistantChat();
+      setMessages(out.messages || []);
+      setRunning(Boolean(out.running));
+    } catch (err) {
+      setError(err.message);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const waiting = messages.some((m) => m.role === "owner" && (m.status === "pending" || m.status === "working"));
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setInterval(load, POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, load]);
+  useEffect(() => { bottom.current?.scrollIntoView?.({ block: "nearest" }); }, [messages.length]);
+
+  const send = async () => {
+    const t = text.trim();
+    if (!t) return;
+    setBusy(true); setError(null);
+    try {
+      const out = await api.sendRecruiterAssistantChat(t);
+      setMessages(out.messages || []);
+      setRunning(Boolean(out.running));
+      setText("");
+    } catch (err) {
+      setError(err.message);
+    } finally { setBusy(false); }
+  };
+
+  const decide = async (id, approve) => {
+    setBusy(true); setError(null);
+    try {
+      const out = await api.decideRecruiterAssistantProposal(id, approve);
+      setMessages(out.messages || []);
+      if (!out.ok && out.text) setError(out.text);
+      if (out.ok && approve && out.view && onApplied) onApplied(out.view);
+    } catch (err) {
+      setError(err.message);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <h3 style={{ marginTop: 0 }}>Talk to the assistant</h3>
+      <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 0 }}>
+        Ask what is new, or tell it what to change in your own words: &quot;pause until 6 am&quot;, &quot;raise the
+        limit to $25&quot;, &quot;do not call Lisa bro&quot;. A change is applied only when you press ✅. You can
+        write the same way to the Wenze bot.{running ? "" : " The assistant is not running now, so it cannot answer."}
+      </p>
+      <div style={{ maxHeight: 360, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8, padding: 8 }}>
+        {messages.length === 0 && <div className="muted">No messages yet.</div>}
+        {messages.map((m) => (
+          <div key={m.id} style={{ textAlign: m.role === "owner" ? "right" : "left", margin: "6px 0" }}>
+            <div style={{
+              display: "inline-block", maxWidth: "80%", whiteSpace: "pre-wrap", padding: "6px 10px", borderRadius: 8,
+              background: m.role === "owner" ? "var(--accent-soft, #e8f0fe)" : "var(--surface-2, #f4f4f5)",
+            }}>
+              {m.text}
+              {m.proposal && (
+                <div style={{ marginTop: 6, fontSize: 13 }}>
+                  {describe(m.proposal).map((line) => <div key={line}>• {line}</div>)}
+                  {m.proposalStatus === "proposed" ? (
+                    <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                      <button className="btn btn-primary" disabled={busy} onClick={() => decide(m.id, true)}>✅ Apply</button>
+                      <button className="btn btn-ghost" disabled={busy} onClick={() => decide(m.id, false)}>✖ Cancel</button>
+                    </div>
+                  ) : <div style={{ marginTop: 4 }}>{STATUS[m.proposalStatus] || ""}</div>}
+                </div>
+              )}
+              {m.role === "owner" && (m.status === "pending" || m.status === "working") && (
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>thinking…</div>
+              )}
+            </div>
+          </div>
+        ))}
+        <div ref={bottom} />
+      </div>
+      {error && <div className="alert alert-error" style={{ marginTop: 8 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <textarea aria-label="Message to the assistant" className="form-input" rows={2} value={text} disabled={busy}
+          placeholder="Write to the assistant…" onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <button className="btn btn-primary" disabled={busy || !text.trim()} onClick={send}>Send</button>
+      </div>
+    </div>
+  );
+}

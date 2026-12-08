@@ -428,6 +428,13 @@
       "sourceOfTruth": "The worker's reports, checked and clipped by services/recruiterAssistant/events.js; event_key makes a retried report a no-op.",
       "danger": "Holds recruiters' words and chat titles: kept 90 days only."
     },
+    "recruiter_assistant_messages": {
+      "purpose": "The owner's plain-words conversation with the Recruiter Assistant (migration 0118): the owner's messages (page or Wenze bot) and the answers, with the change an answer proposes and whether the owner applied it.",
+      "status": "active",
+      "service": "bot (services/recruiterAssistant/conversation.js; the worker claims via GET /api/internal/recruiter-assistant/inbox; dataRetention deletes after 90 days), admin (Talk to the assistant)",
+      "sourceOfTruth": "This table. A proposal changes nothing until the owner's ✅; applying it is a normal settings save.",
+      "danger": "Holds the owner's words and what the assistant said about recruiters: kept 90 days only."
+    },
     "recruiter_assistant_cursors": {
       "purpose": "The newest Telegram message the Recruiter Assistant handled, per chat.",
       "status": "active",

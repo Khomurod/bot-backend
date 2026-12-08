@@ -16,13 +16,19 @@ const eventsStore = require('../../database/recruiterAssistant/events');
 const { statusText } = require('../../lib/recruiterAssistant/messages');
 const workerService = require('./worker');
 
-const CALLBACK_PATTERN = /^rast:[prs]$/;
+const CALLBACK_PATTERN = /^rast:(?:[prs]|m[sao])$/;
+const MODE_CODES = { ms: 'shadow', ma: 'ask', mo: 'off' };
 
 function keyboard(settings) {
   const toggle = settings.paused
     ? { text: '▶️ Resume', callback_data: 'rast:r' }
     : { text: '⏸ Pause', callback_data: 'rast:p' };
-  return { inline_keyboard: [[toggle, { text: '🔄 Refresh', callback_data: 'rast:s' }]] };
+  const modes = [
+    { text: '🕶 Shadow', callback_data: 'rast:ms' },
+    { text: '🤖 Ask me first', callback_data: 'rast:ma' },
+    { text: '⛔ Off', callback_data: 'rast:mo' },
+  ].filter((b) => MODE_CODES[b.callback_data.slice(5)] !== settings.mode);
+  return { inline_keyboard: [[toggle, { text: '🔄 Refresh', callback_data: 'rast:s' }], modes] };
 }
 
 function isOwner(settings, telegramUserId, chatType) {
@@ -47,13 +53,22 @@ async function statusFor({ telegramUserId, chatType }) {
  * A press on the card. @returns {{text: string, edit?: object, alert?: boolean}}
  * where `edit` is the refreshed card; a stranger gets an empty toast.
  */
-async function press({ data, telegramUserId, chatType }) {
+async function press({ data, telegramUserId, chatType, worker = workerService }) {
   if (!CALLBACK_PATTERN.test(String(data || ''))) return { text: '' };
   let settings = await settingsStore.getSettings({ fresh: true });
   if (!isOwner(settings, telegramUserId, chatType)) return { text: '' };
-  const code = String(data).slice(-1);
+  const code = String(data).slice(5);
   let text = 'Up to date.';
-  if (code === 'p') {
+  if (MODE_CODES[code]) {
+    try {
+      settings = await settingsStore.updateSettings({ mode: MODE_CODES[code] }, null);
+      await worker.reconcileRecruiterAssistant('settings');
+      text = `Mode: ${MODE_CODES[code]}.`;
+    } catch (err) {
+      if (!(err instanceof settingsStore.RecruiterAssistantSettingsError)) throw err;
+      return { text: err.message.slice(0, 190), alert: true, edit: await card(settings) };
+    }
+  } else if (code === 'p') {
     settings = await settingsStore.setPaused(true);
     text = 'Paused. Nothing is decided until you press Resume.';
   } else if (code === 'r') {
@@ -63,4 +78,4 @@ async function press({ data, telegramUserId, chatType }) {
   return { text, edit: await card(settings) };
 }
 
-module.exports = { CALLBACK_PATTERN, statusFor, press, isOwner, keyboard };
+module.exports = { CALLBACK_PATTERN, statusFor, press, isOwner, keyboard, MODE_CODES };

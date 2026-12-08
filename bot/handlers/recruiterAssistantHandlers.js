@@ -13,9 +13,13 @@
 
 const ownerControl = require('../../services/recruiterAssistant/ownerControl');
 const approvalService = require('../../services/recruiterAssistant/approvals');
+const conversationService = require('../../services/recruiterAssistant/conversation');
+const settingsStore = require('../../database/recruiterAssistant/settings');
 const { withStatus } = require('../../lib/recruiterAssistant/messages');
 
-function registerRecruiterAssistantHandlers(bot, { control = ownerControl, approvals = approvalService } = {}) {
+function registerRecruiterAssistantHandlers(bot, {
+  control = ownerControl, approvals = approvalService, conversation = conversationService, settings = settingsStore,
+} = {}) {
   bot.command('recruiter', async (ctx) => {
     try {
       const out = await control.statusFor({ telegramUserId: ctx.from?.id, chatType: ctx.chat?.type });
@@ -42,6 +46,51 @@ function registerRecruiterAssistantHandlers(bot, { control = ownerControl, appro
     }
     try {
       await ctx.answerCbQuery(String(out.text || '').slice(0, 200), { show_alert: Boolean(out.alert) });
+    } catch { /* too old to answer */ }
+  });
+
+  // The owner's plain words in the private chat go to the assistant (migration
+  // 0118). Anything else, and anyone else, falls through untouched.
+  bot.on('text', async (ctx, next) => {
+    const text = ctx.message?.text || '';
+    if (ctx.chat?.type !== 'private' || text.startsWith('/')) return next();
+    let s;
+    try {
+      s = await settings.getSettings();
+    } catch (err) {
+      console.error('[RA] owner text: settings unreadable:', err?.code || err?.message || String(err));
+      return next();
+    }
+    if (!s.ownerTelegramId || !s.ownerVerifiedAt || String(ctx.from?.id) !== String(s.ownerTelegramId)) return next();
+    try {
+      await ctx.sendChatAction('typing').catch(() => {});
+      await conversation.fromOwner({ channel: 'bot', text, telegram: ctx.telegram });
+    } catch (err) {
+      console.error('[RA] owner text failed:', err?.code || err?.message || String(err));
+    }
+    return undefined;
+  });
+
+  // ✅ Apply / ✖ Cancel on a change the assistant proposed.
+  bot.action(conversation.PROPOSAL_PATTERN, async (ctx) => {
+    let out = { text: 'Something went wrong, so nothing changed.' };
+    const m = conversation.PROPOSAL_PATTERN.exec(ctx.callbackQuery?.data || '');
+    try {
+      out = await conversation.decide({
+        id: m[1],
+        approve: m[2] === 'y',
+        bot: { telegramUserId: ctx.from?.id, chatType: ctx.chat?.type, messageId: ctx.callbackQuery?.message?.message_id },
+      });
+    } catch (err) {
+      console.error('[RA] proposal button failed:', err?.code || err?.message || String(err));
+    }
+    if (out.text) {
+      try {
+        await ctx.editMessageText(`${ctx.callbackQuery?.message?.text || ''}\n\n• ${out.text}`.slice(0, 4000));
+      } catch { /* too old or unchanged */ }
+    }
+    try {
+      await ctx.answerCbQuery(String(out.text || '').slice(0, 200));
     } catch { /* too old to answer */ }
   });
 

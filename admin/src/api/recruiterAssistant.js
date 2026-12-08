@@ -45,3 +45,17 @@ export function sendRecruiterAssistantTestMessage() {
 export function refreshRecruiterAssistantTelegram() {
   return call(`${BASE}/refresh-telegram`, { method: 'POST', headers: getHeaders() });
 }
+
+/** The conversation with the assistant: `{ messages, running }`. */
+export function getRecruiterAssistantChat() {
+  return call(`${BASE}/chat`, { headers: getHeaders() });
+}
+
+export function sendRecruiterAssistantChat(text) {
+  return call(`${BASE}/chat`, { method: 'POST', headers: JSON_HEADERS(), body: JSON.stringify({ text }) });
+}
+
+/** ✅ / ✖ on a change the assistant proposed. */
+export function decideRecruiterAssistantProposal(id, approve) {
+  return call(`${BASE}/chat/${id}/decide`, { method: 'POST', headers: JSON_HEADERS(), body: JSON.stringify({ approve }) });
+}

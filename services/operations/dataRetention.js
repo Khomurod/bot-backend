@@ -168,9 +168,13 @@ async function runDataRetentionPass({ windows = {}, deps = defaultDeps() } = {})
     [String(w.truckPhotoDays)]
   ));
 
-  // The Recruiter Assistant's decisions, recruiters' words included.
+  // The Recruiter Assistant's decisions (recruiters' words included) and the owner's chat with it.
   await attempt('recruiterAssistant', () => sql(
     `DELETE FROM recruiter_assistant_events WHERE created_at < NOW() - ($1 || ' days')::interval`,
+    [String(w.recruiterAssistantDays)]
+  ));
+  await attempt('recruiterAssistantMessages', () => sql(
+    `DELETE FROM recruiter_assistant_messages WHERE created_at < NOW() - ($1 || ' days')::interval`,
     [String(w.recruiterAssistantDays)]
   ));
 

@@ -20,6 +20,7 @@ const cursorsStore = require('../../database/recruiterAssistant/cursors');
 const workerService = require('../../services/recruiterAssistant/worker');
 const { recordWorkerEvent, WorkerEventError } = require('../../services/recruiterAssistant/events');
 const approvals = require('../../services/recruiterAssistant/approvals');
+const conversation = require('../../services/recruiterAssistant/conversation');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -124,6 +125,26 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
     } catch (err) {
       if (err.statusCode === 400) return res.status(400).json({ error: 'invalid result' });
       return fail(res, err, 'result');
+    }
+  });
+
+  // The owner's words to the assistant (migration 0118): a long poll, so an
+  // answer starts at once without asking the database every few seconds.
+  router.get('/inbox', async (req, res) => {
+    try {
+      const wait = Math.max(0, Math.min(25, Number(req.query.wait) || 0));
+      return res.json(await conversation.claimForWorker({ wait }));
+    } catch (err) {
+      return fail(res, err, 'inbox');
+    }
+  });
+
+  router.post('/chat/:id/answer', async (req, res) => {
+    try {
+      return res.json(await conversation.answerFromWorker(req.params.id, req.body || {}, { telegram }));
+    } catch (err) {
+      if (err.statusCode === 400) return res.status(400).json({ error: 'invalid answer' });
+      return fail(res, err, 'answer');
     }
   });
 

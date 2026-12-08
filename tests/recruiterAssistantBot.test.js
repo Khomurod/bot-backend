@@ -67,6 +67,7 @@ test('the handlers never throw and always answer a press', async () => {
   const bot = {
     command: (name, fn) => { commands[name] = fn; },
     action: (pattern, fn) => actions.push({ pattern, fn }),
+    on: () => {},
   };
   const broken = {
     CALLBACK_PATTERN: control.CALLBACK_PATTERN,
@@ -94,7 +95,7 @@ test('the handlers never throw and always answer a press', async () => {
 
 test('✅ / ✖ never throws, shows the new state on the notice and always answers', async () => {
   const actions = [];
-  const bot = { command: () => {}, action: (pattern, fn) => actions.push({ pattern, fn }) };
+  const bot = { command: () => {}, action: (pattern, fn) => actions.push({ pattern, fn }), on: () => {} };
   const fakeApprovals = {
     CALLBACK_PATTERN: /^rasd:(\d{1,18}):([yn])$/,
     press: async ({ data }) => (data.endsWith(':y') ? { text: 'Approved', status: 'approved' } : Promise.reject(new Error('db'))),

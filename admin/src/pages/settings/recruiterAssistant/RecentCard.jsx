@@ -13,7 +13,7 @@ const OUTCOMES = {
 };
 
 function what(e) {
-  if (e.outcome === "decided") return ACTIONS[e.action] || e.action;
+  if (e.outcome === "decided") return e.action ? (ACTIONS[e.action] || e.action) : "Answered you";
   return OUTCOMES[e.outcome] || e.outcome;
 }
 
