@@ -7,7 +7,7 @@ number later, edit the driver's card in hiring and add the number".
 The model only says "this is the phone of driver X" (decisions.py,
 `driver_phone`). Everything else is code, and refuses rather than guesses:
 
-- the number must be a US number; it is written "(586) 218-9780", on its own
+- the number must be a US number; it is written "(313) 555-0142", on its own
   line right after the driver's name, the way HIRING cards carry it;
 - the card is the OWNER's own post in the HIRING chat set on the page, in the
   HIRING card shape ("Company driver - ..."), whose "3rd party's referral" link

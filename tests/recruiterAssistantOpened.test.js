@@ -29,13 +29,13 @@ const approvals = require('../services/recruiterAssistant/approvals');
 const { validate } = require('../services/recruiterAssistant/events');
 
 test('a sent opening keeps its chat to be read; a reply or a failed opening does not', async () => {
-  moved = { id: '7', status: 'sent', draft: { message_id: 55, author_id: '9006407229' } };
+  moved = { id: '7', status: 'sent', draft: { message_id: 55, author_id: '601' } };
   assert.equal(await approvals.reportFromWorker('7', { outcome: 'sent' }), true);
   moved = { id: '8', status: 'sent', draft: { messages: ['hi'] } };
   await approvals.reportFromWorker('8', { outcome: 'sent' });
-  moved = { id: '9', status: 'failed', draft: { message_id: 56, author_id: '8146140618' } };
+  moved = { id: '9', status: 'failed', draft: { message_id: 56, author_id: '602' } };
   await approvals.reportFromWorker('9', { outcome: 'failed' });
-  assert.deepEqual(opened, [['9006407229', 7]]);
+  assert.deepEqual(opened, [['601', 7]]);
 });
 
 test('a phone for a HIRING card: only for the HIRING chat on the page, only in the fixed form, said in the notice', () => {
@@ -43,12 +43,12 @@ test('a phone for a HIRING card: only for the HIRING chat on the page, only in t
     eventKey: 'p1', source: 'chat', chatId: '501', outcome: 'decided', action: 'silent', messageIds: ['9'],
     draft: { messages: [], confidence: 95, actions: [action] },
   });
-  const good = { type: 'add_phone', to: '-100777', card_id: 10, phone: '(586) 218-9780', driver: 'DOE JOHN' };
+  const good = { type: 'add_phone', to: '-100777', card_id: 10, phone: '(313) 555-0142', driver: 'DOE JOHN' };
   const settings = { hiringChatId: '-100777' };
   assert.deepEqual(validate(body(good), 'auto', settings).draft.actions, [good]);
   assert.equal(validate(body({ ...good, to: '-100888' }), 'auto', settings).draft.actions, undefined);
-  assert.equal(validate(body({ ...good, phone: '586-218-9780' }), 'auto', settings).draft.actions, undefined);
+  assert.equal(validate(body({ ...good, phone: '313-555-0142' }), 'auto', settings).draft.actions, undefined);
   assert.equal(validate(body(good), 'auto', { hiringChatId: null }).draft.actions, undefined);
   const notice = noticeFor({ mode: 'auto', outcome: 'decided', action: 'silent', chatTitle: 'Ali R', draft: { actions: [good], confidence: 95 } });
-  assert.match(notice, /add the phone \(586\) 218-9780 to the HIRING card #10 \(DOE JOHN\)/);
+  assert.match(notice, /add the phone \(313\) 555-0142 to the HIRING card #10 \(DOE JOHN\)/);
 });

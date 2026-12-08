@@ -109,7 +109,7 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
     async def test_first_sight_answers_what_waited_for_the_owner_in_the_last_two_hours(self):
         await self.make()
         self.reader.chats[DM] = [msg(1, DM, "old", date=OLD), msg(2, DM, "ok", owner=True, date=OLD),
-                                 msg(3, DM, "older one", date=OLD), msg(4, DM, "Hi / Where u located?")]
+                                 msg(3, DM, "older one", date=OLD), msg(4, DM, "Hi, where are you located?")]
         await self.p.handle_chat(DM, "chat")
         self.assertEqual(self.hub.events[0]["messageIds"], ["4"], "only the recent message after the owner's last")
         self.assertEqual(self.hub.cursor_store[str(DM)], 4)

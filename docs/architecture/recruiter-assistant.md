@@ -448,7 +448,7 @@ driver's card in hiring and add the number".
 
 - The model says only "this is the phone of driver X" (`driver_phone` in the
   chat answer). Code does the rest (`recruiter-assistant/phones.py`):
-  - the number must be a US number and is written "(586) 218-9780";
+  - the number must be a US number and is written "(313) 555-0142";
   - the card is the owner's own post in the HIRING chat set on the page, in
     the card shape, whose "3rd party's referral" link points to this
     recruiter, with no phone yet; several such cards are told apart by the
