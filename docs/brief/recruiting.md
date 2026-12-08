@@ -238,7 +238,10 @@ also command it in the chat to post a driver to HIRING ("take the CDL from the
 chat with Ali and post it to hiring"): it shows a preview with the pictures and
 posts only after ✅. It reads the chats it opened itself, answers what waited
 for the owner in the last two hours when a chat is first read, and adds a
-driver's phone that a recruiter sends later to the driver's HIRING card. Off by default; working hours with catch-up when they open; a daily
+driver's phone that a recruiter sends later to the driver's HIRING card. In
+the groups it reads the message a post replies to, never offers a post with a
+red flag, asks the owner first about what the rules do not cover, opens one
+chat per driver a day, and tells one "Needs you" per chat in 15 minutes. Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant
 (super admins). Its HIRING posts, in a later stage, are what Safety Approvals
 reads. Full rules: [`docs/architecture/recruiter-assistant.md`](../architecture/recruiter-assistant.md).

@@ -17,6 +17,7 @@ MIN_CONFIDENCE = 70
 
 MAX_EXTRA_ACTIONS = 5
 MAX_FORWARD_IDS = 20
+MAX_FLAGS = 5
 
 # Stage C: what the owner's standing orders may make it do besides answering in
 # the chat: send messages to another allowed chat, or forward messages from a
@@ -64,11 +65,16 @@ SCAN_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "message_id": {"type": "integer"},
+                    "driver": {"type": "string"},
                     "reason": {"type": "string"},
                     "messages": {"type": "array", "items": {"type": "string"}},
                     "confidence": {"type": "integer"},
+                    # A stop the owner's rules name, in the post or the message it replies to: never offered.
+                    "red_flags": {"type": "array", "items": {"type": "string"}},
+                    # What the post says that the owner's rules do not cover: offered with ✅, never sent by itself.
+                    "outside_rules": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["message_id", "reason", "messages", "confidence"],
+                "required": ["message_id", "driver", "reason", "messages", "confidence", "red_flags", "outside_rules"],
                 "additionalProperties": False,
             },
         },
@@ -191,7 +197,10 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
 
     A match on a post that was not in the batch is ignored: the model may only
     pick from what it was shown. A draft the guards hold stays a match, marked
-    `ask_owner`, so the owner still hears about the driver.
+    `ask_owner`, so the owner still hears about the driver. A match with a red
+    flag is marked `stopped` and one under MIN_CONFIDENCE `unsure`: the pipeline
+    counts both and offers neither. What the owner's rules do not cover is held
+    (`held_by`), so it waits for the owner's ✅ in every mode.
     """
     data = _load(text)
     allowed = {int(i) for i in allowed_ids}
@@ -209,6 +218,7 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
         seen.add(message_id)
         messages = _strings(item.get("messages"))
         reason = str(item.get("reason") or "").strip()[:500]
+        outside = [o[:100] for o in _strings(item.get("outside_rules"))[:MAX_FLAGS]]
         held = guards.problems(messages, max_cpm=max_cpm, max_fee_usd=max_fee_usd)
         if held:
             match = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages)
@@ -216,10 +226,22 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
         else:
             match = {"action": "reply", "messages": messages, "reason": reason, "held_by": [],
                      "confidence": _confidence(item)}
-            # Not offered to the owner (8 December 2026: openings at 30% and 55% were offered):
-            # under MIN_CONFIDENCE a post is counted, not written to.
-            if match["confidence"] < MIN_CONFIDENCE:
+            if outside:
+                # 8 December 2026 (a condition the rules never mention was scored as fine): what the
+                # owner's rules do not cover is the owner's call. Held, so it waits for ✅ even in "auto".
+                match["held_by"] = [f"not in your rules: {o}" for o in outside]
+            elif match["confidence"] < MIN_CONFIDENCE:
+                # Not offered to the owner (8 December 2026: openings at 30% and 55% were offered):
+                # under MIN_CONFIDENCE a post is counted, not written to.
                 match["unsure"] = True
+        flags = [f[:100] for f in _strings(item.get("red_flags"))[:MAX_FLAGS]]
+        if flags:
+            # A stop in the post or in the message it replies to (8 December 2026: a truck the company
+            # does not have; a bad record in the replied message): never offered, whatever the confidence.
+            match["stopped"] = flags
+        driver = str(item.get("driver") or "").strip()[:90]
+        if driver:
+            match["driver"] = driver
         match["message_id"] = message_id
         out.append(match)
     return out

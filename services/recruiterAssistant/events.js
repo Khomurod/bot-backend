@@ -15,6 +15,8 @@ const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const { noticeFor, sendPlan, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
+const { POST_KEY, driverKey } = require('../../lib/recruiterAssistant/repeats');
+const { foldRepeatOpener, isRepeatQuestion } = require('./repeats');
 const { safeSend } = require('../telegramHtml');
 
 const SOURCES = ['chat', 'scan', 'catch_up', 'system', 'command'];
@@ -163,6 +165,13 @@ function cleanDraft(draft, settings = null) {
   if (tiers.length) out.tiers = tiers;
   const trial = cleanTier(draft.trial);
   if (trial) out.trial = trial;
+  // 8 December 2026 (repeats.js): who and which post a scan pick is about, so one driver gets one opening.
+  const driver = text(draft.driver, 90);
+  if (driver) out.driver = driver;
+  const key = driverKey(driver);
+  if (key) out.driver_key = key;
+  if (POST_KEY.test(String(draft.post_key || ''))) out.post_key = String(draft.post_key);
+  if (draft.always_tell === true) out.always_tell = true;
   return Object.keys(out).length ? out : null;
 }
 
@@ -243,11 +252,13 @@ async function showPictures(telegram, ownerTelegramId, previews) {
  */
 async function recordWorkerEvent(body, { telegram } = {}) {
   const settings = await settingsStore.getSettings();
-  const event = validate(body, settings.mode, settings);
+  const event = await foldRepeatOpener(validate(body, settings.mode, settings));
   const { inserted, event: stored } = await eventsStore.recordEvent(event);
   if (!inserted) return { inserted: false, notified: false };
   const plan = sendPlan(stored, settings.autoMinConfidence);
   let message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts, autoMinConfidence: settings.autoMinConfidence });
+  // A "Needs you" about a chat the owner was told about minutes ago is recorded, not told again.
+  if (message && await isRepeatQuestion(stored)) return { inserted: true, notified: false, repeat: true };
   // Migration 0123: the pictures of a HIRING post first, then the notice with its buttons.
   if (message && stored.draft?.hiring) {
     const shown = await showPictures(telegram, settings.ownerTelegramId, cleanPreviews(body?.previews));

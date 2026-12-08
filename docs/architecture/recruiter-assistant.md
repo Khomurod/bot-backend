@@ -141,7 +141,11 @@ The other rules:
   The page shows how many there are. (Until 8 December 2026 their replies were
   never read.)
 - **A scan offers only picks it is sure of:** a post the model picked with less
-  than 70% confidence is counted in the scan's summary and not offered.
+  than 70% confidence is counted in the scan's summary and not offered. A pick
+  with a red flag is never offered, the message a post replies to is read with
+  it, a pick outside the owner's rules waits for ✅, one driver gets one opening
+  a day, and one chat one "Needs you" in 15 minutes:
+  [recruiter-assistant-scans.md](recruiter-assistant-scans.md).
 - **Schedule** (owner: every day 06:00-21:00 Central by default). Outside the
   window nothing is decided and no cursor moves. When the window opens, the
   worker reads every watched chat from its cursor and handles what came in

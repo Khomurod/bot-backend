@@ -31,6 +31,7 @@ import phones
 import prefilter
 import pricing
 import prompts
+import scanning
 import schedule
 from asking import Asker
 
@@ -239,7 +240,8 @@ class Pipeline:
             "outcome": outcome,
             "action": (decision or {}).get("action"),
             "draft": {k: v for k, v in (decision or {}).items()
-                      if k in ("messages", "actions", "message_id", "author_id", "held_by", "confidence", "tiers", "trial")
+                      if k in ("messages", "actions", "message_id", "author_id", "held_by", "confidence", "tiers", "trial",
+                               "driver", "post_key", "always_tell")
                       and v} or None,
             "reason": (decision or {}).get("reason"),
             "model": (answer or {}).get("model"),
@@ -374,27 +376,39 @@ class Pipeline:
         if not self.budget_ok():
             await self._budget_reached()
             return
+        replied = await self._replied(chat_id, kept)
         answer, result, cost, extra = await self.asker.scan(
-            prompts.scan_user_text(info, kept), lambda a: self._finalize_scan(a, kept))
+            prompts.scan_user_text(info, kept, replied), lambda a: self._finalize_scan(a, kept))
         if result is None:
             # The model could not be reached: nothing was paid, so try again next time.
             self.log(f"[RA] scan of {chat_id} postponed: {answer['problem']}")
             return
         found, problem = result
-        matches = [m for m in found if not m.get("unsure")]
+        matches = [m for m in found if not m.get("unsure") and not m.get("stopped")]
         by_id = {p.id: p for p in kept}
         for match in matches:
             post = by_id[match["message_id"]]
             match["author_id"] = str(post.sender_id) if post.sender_id else None
+            match["post_key"] = scanning.post_key(post.text)
             await self._record(source, chat_id, info, [post.id], "decided", match)
-        summary += f"; {len(kept)} read by the model, {len(matches)} picked"
-        if len(found) > len(matches):
-            summary += f", {len(found) - len(matches)} not offered (under {decisions.MIN_CONFIDENCE}% sure)"
+        summary += f"; {len(kept)} read by the model" + scanning.summary_tail(found, matches, decisions.MIN_CONFIDENCE)
         if problem:
             summary += f" ({problem})"
         await self._record(source, chat_id, info, [p.id for p in kept], "decided",
                            {"action": "silent", "reason": summary + ".", **extra}, answer, cost)
         await self._advance(chat_id, newest_id)
+
+    async def _replied(self, chat_id, kept):
+        """The messages the posts reply to (scanning.py), by id; none when they cannot be read."""
+        ids = scanning.replied_ids(kept)
+        if not ids:
+            return {}
+        try:
+            found = await self.reader.by_ids(chat_id, ids)
+        except Exception as err:  # noqa: BLE001 - the posts are still judged, only without that context
+            self.log(f"[RA] replied messages in {chat_id} not read: {type(err).__name__}")
+            return {}
+        return {m.id: m for m in found if m is not None}
 
     # ---- the clock -----------------------------------------------------------
 
