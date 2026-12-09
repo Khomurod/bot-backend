@@ -6,12 +6,15 @@ name, years and CPM, and which recruiter referred him. Everything that goes
 out is built HERE from those fields, after checking each one in code:
 
 - the source is a chat the assistant reads (the owner's two folders);
-- every message is in that chat and is a photo, video or file (at most 10);
+- every message is in that chat and is a picture: a photo, or an image sent
+  as a file (posted as a photo). PDFs and other files (MVR, PSP) are left out:
+  Safety pulls their own (the owner, 9 December 2026). At most 10, in the
+  order given (CDL front, CDL back, then the other cards);
 - the name is letters only, the years and the CPM are numbers inside the
   owner's limits (under the minimum experience or above the CPM ceiling is
-  refused in words, never posted). Years or CPM not known (0) leave their line
-  out: the owner's direct command posts with what is known (9 December 2026),
-  and the minimum experience stops a post only when the years ARE known;
+  refused in words, never posted). Every line of the template is always
+  there: a CPM or years that are missing are refused, never left out (9
+  December 2026: a post without them was "not our template");
 - the driver's birth year, read from the CDL, is checked against the age
   limit and goes nowhere else (never into the post, the record or a log);
 - the caption is the owner's fixed template; the only link in it is the
@@ -20,8 +23,7 @@ out is built HERE from those fields, after checking each one in code:
 - the destination is the HIRING chat the owner set on the settings page, and
   the reply under it is the owner's own tag text from the settings.
 
-Telegram cannot mix photos and files in one album, so they become two posts
-(photos first, the caption on the first one).
+All the pictures go as one album, the caption on the first one.
 """
 import html
 import re
@@ -29,7 +31,9 @@ from datetime import datetime, timezone
 
 MAX_ITEMS = 10
 NAME = re.compile(r"^[A-Za-z][A-Za-z' -]{0,39}$")
-PICTURE_KINDS = ("photo", "video")
+PICTURE_KINDS = ("photo",)
+# An image sent as a file is still a picture: the outbox posts it as a photo (sender.album).
+IMAGE_FILE = re.compile(r"^document: .+[.](?:jpe?g|png|webp)$", re.IGNORECASE)
 
 
 class Refused(ValueError):
@@ -38,7 +42,7 @@ class Refused(ValueError):
 
 def _kind(media_label):
     label = str(media_label or "")
-    if label in PICTURE_KINDS:
+    if label in PICTURE_KINDS or IMAGE_FILE.match(label):
         return "picture"
     if label.startswith("document"):
         return "file"
@@ -51,7 +55,8 @@ def _years(value, min_years):
     except (TypeError, ValueError):
         raise Refused("the years of experience are not a number") from None
     if years == 0:
-        return None
+        raise Refused("the years of experience are not known: read the CDL-A original issue date on the MVR or the "
+                      "CDL, or ask the recruiter first")
     if not 0 < years <= 60:
         raise Refused("the years of experience do not look right")
     if years < float(min_years or 0):
@@ -65,7 +70,7 @@ def _cpm(value, max_cpm):
     except (TypeError, ValueError):
         raise Refused("the CPM is not a whole number") from None
     if cpm == 0:
-        return None
+        raise Refused("the pay is not known: use the owner's standard offer from the rules, or ask the recruiter")
     if cpm < 0:
         raise Refused("the CPM does not look right")
     if cpm > int(max_cpm or 85):
@@ -98,27 +103,19 @@ def profile_link(person):
     return f"tg://user?id={int(person['id'])}"
 
 
-def _head(cpm):
-    return f"Company driver - {cpm} CPM" if cpm else "Company driver"
-
-
-def _experience(years):
-    return f"{years:g} yrs of exp\n" if years else ""
-
-
 def caption_html(driver, cpm, years, link):
-    """The owner's HIRING caption, as Telegram HTML; a line that is not known is left out."""
+    """The owner's HIRING caption, as Telegram HTML: the fixed template, every line always there."""
     return (
-        f"{_head(cpm)}\n\n"
+        f"Company driver - {cpm} CPM\n\n"
         f"{html.escape(driver)}\n"
-        f"{_experience(years)}\n"
+        f"{years:g} yrs of exp\n\n"
         f'<a href="{html.escape(link, quote=True)}">3rd party\'s referral</a>'
     )
 
 
 def caption_text(driver, cpm, years):
     """The same caption as plain text: what a reader sees, used to find it again after a timeout."""
-    return f"{_head(cpm)}\n\n{driver}\n{_experience(years)}\n3rd party's referral"
+    return f"Company driver - {cpm} CPM\n\n{driver}\n{years:g} yrs of exp\n\n3rd party's referral"
 
 
 def build(plan, *, messages, person, source, destination, settings, year=None):
@@ -143,6 +140,8 @@ def build(plan, *, messages, person, source, destination, settings, year=None):
         if kind is None:
             raise Refused(f"message #{message_id} is not a photo or file")
         groups[kind].append(message_id)
+    if not groups["picture"]:
+        raise Refused("no photo of the documents was chosen (PDFs are left out: Safety pulls their own)")
     driver = f"{_name(plan.get('last_name'), 'last name')} {_name(plan.get('first_name'), 'first name')}"
     years = _years(plan.get("years_of_experience"), settings.get("minExperienceYears"))
     cpm = _cpm(plan.get("cpm"), settings.get("maxCpm"))
@@ -154,7 +153,7 @@ def build(plan, *, messages, person, source, destination, settings, year=None):
         "from_chat": int(source["id"]),
         "fromTitle": source.get("title") or "",
         "fromUsername": source.get("username") or "",
-        "groups": [g for g in (groups["picture"], groups["file"]) if g],
+        "groups": [groups["picture"]],
         "caption": caption_html(driver, cpm, years, profile_link(person)),
         "captionText": caption_text(driver, cpm, years),
         "tag": tag,

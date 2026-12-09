@@ -7,10 +7,11 @@ owner's chat (commands.py) hands that request here.
 - Opus plans with READ-ONLY tools: the chats it may read (the owner's two
   folders), a chat's messages, a search in a chat. Text from chats comes back
   as quoted data: only the owner's own words are instructions.
-- It may look at a chat's photos (look_at_photos, 9 December 2026: it said it
-  could not read a CDL and asked the owner to type the name): full-size photos
-  in memory only, to read the driver's name and birth year. The birth year only
-  checks the age limit in code (hiring.py) and is kept nowhere.
+- It may look at a chat's documents (look_at_documents, 9 December 2026: it said
+  it could not read a CDL): photos, image files and PDFs at full size, in memory
+  only, to read the driver's name, birth year and CDL-A original issue date
+  (the years of experience). The birth year only checks the age limit in code
+  (hiring.py) and is kept nowhere.
 - It ends with exactly one of: propose_hiring_post (facts only),
   propose_message (1 to 3 messages to a recruiter the owner told it to write
   to, checked by the guards), ask_owner (2 to 5 concrete choices, shown as
@@ -35,8 +36,8 @@ MAX_ROUNDS = 8
 READ_LIMIT = 50
 PREVIEW_BYTES = 80_000
 PREVIEW_TOTAL = 600_000
-PHOTO_BYTES = 1_500_000
-PHOTOS_PER_LOOK = 3
+DOCUMENT_BYTES = 3_000_000
+DOCUMENTS_PER_LOOK = 3
 MAX_MESSAGE = 300
 TERMINAL = ("propose_hiring_post", "propose_message", "ask_owner", "cannot_do")
 
@@ -55,7 +56,8 @@ TOOLS = [
           {"chat_id": {"type": "integer"}, "before_id": {"type": "integer"}, "limit": {"type": "integer"}}),
     _tool("search_chat", "Messages of one chat that contain the words.",
           {"chat_id": {"type": "integer"}, "query": {"type": "string"}}),
-    _tool("look_at_photos", "See up to 3 photos of a chat (by #id), at full size: to read a CDL's name and birth year.",
+    _tool("look_at_documents", "See up to 3 photos, image files or PDFs of a chat (by #id), at full size: to read a "
+                               "CDL's name and birth year, or the CDL-A original issue date on an MVR or CDL.",
           {"chat_id": {"type": "integer"}, "message_ids": {"type": "array", "items": {"type": "integer"}}}),
     _tool("propose_hiring_post",
           "FINAL: the driver to post to HIRING. The owner sees a preview and decides; nothing is sent by you.",
@@ -82,24 +84,28 @@ TOOLS = [
 TASK_JOB = """You carry out ONE command of the owner of a US trucking company, in the owner's own Telegram
 account. You can prepare two things; the owner sees each in the Wenze bot and presses ✅ or ✖, so nothing
 you do sends anything:
-- a post of a driver to the HIRING group: the driver's documents (CDL first, then the others the recruiter
-  sent, at most 10) with the owner's caption (propose_hiring_post);
+- a post of a driver to the HIRING group: PICTURES only, in this order: CDL front, CDL back, then the other
+  cards (medical card...), at most 10; an image the recruiter sent as a file counts as a picture; never a
+  PDF (MVR, PSP: Safety pulls their own); with the owner's caption (propose_hiring_post);
 - messages to a recruiter, in a chat you may read, when the owner tells you to write to them (for example
   "ask the rest"): 1 to 3 short messages in the owner's style from THE OWNER'S RULES (propose_message).
 
 1. Find the chat and the documents with list_chats, read_chat and search_chat. Messages show their #id,
    the sender's name, @username and id, and [photo] / [document: name] for files.
-2. For a HIRING post, read the driver's last and first name and birth year from the CDL photo with
-   look_at_photos. Read only those: never write the date of birth, the license number or the address
-   anywhere. Years of CDL-A experience and CPM come from the chat. When the owner tells you to post, a
-   fact nobody gave is 0 (its line is left out of the caption) and never a reason to stop or to ask.
-   Never invent one.
+2. For a HIRING post, read the driver's last and first name and birth year from the CDL with
+   look_at_documents. Every line of the caption is always there:
+   - years of CDL-A experience: from the chat; if nobody gave them, from the CDL-A "Original Issue Date"
+     on the MVR or the CDL (look_at_documents; full years to today); if that cannot be read either, do
+     not post: propose_message to ask the recruiter first;
+   - CPM: from the chat; if nobody gave it, the owner's standard offer from THE OWNER'S RULES; if the
+     rules give none, ask the recruiter first.
+   Read only the name, the birth year and the issue date: never write the date of birth, the license
+   number, the address or the violations anywhere. Never invent a fact.
 3. The recruiter who referred the driver is the person who sent the documents in a private chat, or the
    recruiter who wrote about him in a shared group: never the group, never Safety, never the owner.
-4. The program checks the hard rules (under the minimum experience when it is known, over the CPM ceiling
-   or the age limit): you do not need to refuse for a missing fact.
+4. The program checks the hard rules (the minimum experience, the CPM ceiling, the age limit).
 5. End with exactly one tool: propose_hiring_post or propose_message (with a one-line summary), ask_owner
-   (only when you cannot tell which chat, driver or photos: 2 to 5 options, each value a chat id or message
+   (only when you cannot tell which chat, driver or pictures: 2 to 5 options, each value a chat id or message
    ids), or cannot_do (one short sentence).
 
 The owner's rules follow for context (who is hired, how the owner writes, the HIRING caption format).
@@ -199,28 +205,30 @@ class TaskPlanner:
             chat_id = self._readable(args.get("chat_id"))
             found = await self.reader.search(chat_id, str(args.get("query") or "")[:100], 30)
             return "<chat>\n" + "\n".join(_line(m) for m in found) + "\n</chat>"
-        if name == "look_at_photos":
-            return await self._photos(self._readable(args.get("chat_id")), args.get("message_ids") or [])
+        if name == "look_at_documents":
+            return await self._documents(self._readable(args.get("chat_id")), args.get("message_ids") or [])
         raise ValueError(f"unknown tool {name}")
 
-    async def _photos(self, chat_id, ids):
-        """The photos as image blocks for the model (memory only); a note for those that cannot be shown."""
+    async def _documents(self, chat_id, ids):
+        """Photos and image files as image blocks, PDFs as document blocks (memory only); a note for the rest."""
         blocks, shown, missing = [], [], []
-        for message_id in [int(i) for i in ids][:PHOTOS_PER_LOOK]:
+        for message_id in [int(i) for i in ids][:DOCUMENTS_PER_LOOK]:
             try:
-                data = await self.reader.photo(chat_id, message_id, PHOTO_BYTES)
-            except Exception:  # noqa: BLE001 - said to the model, which may pick another photo
-                data = None
-            if data:
-                blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                                           "data": base64.b64encode(data).decode("ascii")}})
-                shown.append(f"#{message_id}")
-            else:
+                data, mime = await self.reader.attachment(chat_id, message_id, DOCUMENT_BYTES)
+            except Exception:  # noqa: BLE001 - said to the model, which may pick another one
+                data, mime = None, None
+            if not data:
                 missing.append(f"#{message_id}")
-        note = f"Photos shown, in order: {', '.join(shown) or 'none'}."
+                continue
+            kind = "document" if mime == "application/pdf" else "image"
+            blocks.append({"type": kind, "source": {"type": "base64", "media_type": mime,
+                                                   "data": base64.b64encode(data).decode("ascii")}})
+            shown.append(f"#{message_id}")
+        note = f"Shown, in order: {', '.join(shown) or 'none'}."
         if missing:
-            note += f" Not a photo or not readable: {', '.join(missing)}."
-        note += " Read only the name and the birth year; never repeat the date of birth, license number or address."
+            note += f" Not a photo, image or PDF, or not readable: {', '.join(missing)}."
+        note += (" Read only the name, the birth year and the CDL-A original issue date; never repeat the date of"
+                 " birth, license number, address or violations.")
         return [{"type": "text", "text": note}, *blocks]
 
     async def _finish(self, name, args, command, spent):

@@ -236,7 +236,7 @@ answer "cheapest first" (Haiku, then Sonnet, then Opus only when not sure), and
 a trial shows what that would have done before it is switched on. The owner can
 also command it in the chat to post a driver to HIRING ("take the CDL from the
 chat with Ali and post it to hiring"): it reads the name from the CDL photo,
-leaves out what nobody gave, shows a preview with the pictures and posts only
+keeps the owner's caption template whole, posts pictures only, shows a preview and posts only
 after ✅; "ask him the rest" becomes a message to the recruiter, also on ✅. It reads the chats it opened itself, answers what waited
 for the owner in the last two hours when a chat is first read, and adds a
 driver's phone that a recruiter sends later to the driver's HIRING card. In

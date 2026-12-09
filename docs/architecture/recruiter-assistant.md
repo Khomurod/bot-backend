@@ -428,12 +428,16 @@ take this CDL from this chat and send it to hiring; very carefully".
   guards apply) that waits for ✅ in every mode and then goes out whoever wrote
   last, only to a chat the owner allowed. The owner's chat answers in 1 to 3
   lines, in English when the owner writes in Latin letters.
-- **With what is known** (9 December 2026: three commands were refused for a
-  missing name, pay or years): the name and birth year are read from the CDL
-  photo (`look_at_photos`: full-size photos in memory only; the birth year only
-  checks the age limit in code and is kept nowhere). A CPM or years nobody gave
-  leaves its caption line out; the minimum experience stops a post only when the
-  years are known. Without a HIRING chat on the page only the post is refused.
+- **The owner's template, whole** (9 December 2026): the name and birth year
+  are read from the CDL, and the years from the CDL-A original issue date on the
+  MVR or CDL when nobody gave them (`look_at_documents`: photos, image files and
+  PDFs in memory only; the birth year only checks the age limit and is kept
+  nowhere). Every caption line is always there: a missing CPM is the owner's
+  standard offer from the rules, and missing years with no issue date mean the
+  recruiter is asked first (a post without those lines was "not our template").
+  The post is one album of PICTURES (an image sent as a file goes as a photo):
+  CDL front, back, the other cards; never a PDF (Safety pulls the MVR and PSP).
+  Without a HIRING chat on the page only the post is refused.
 - **Planning:** Opus, with READ-ONLY tools limited to the chats of the owner's
   two folders (list them, read one, search one). What chats say comes back as
   quoted data; only the owner's words are instructions. It ends with one of
