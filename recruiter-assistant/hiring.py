@@ -34,6 +34,8 @@ NAME = re.compile(r"^[A-Za-z][A-Za-z' -]{0,39}$")
 PICTURE_KINDS = ("photo",)
 # An image sent as a file is still a picture: the outbox posts it as a photo (sender.album).
 IMAGE_FILE = re.compile(r"^document: .+[.](?:jpe?g|png|webp)$", re.IGNORECASE)
+# A link whose preview shows a picture (a CDL in a channel post): the picture is posted (telegram_io).
+LINK_PHOTO = "link photo"
 
 
 class Refused(ValueError):
@@ -42,7 +44,7 @@ class Refused(ValueError):
 
 def _kind(media_label):
     label = str(media_label or "")
-    if label in PICTURE_KINDS or IMAGE_FILE.match(label):
+    if label in PICTURE_KINDS or label == LINK_PHOTO or IMAGE_FILE.match(label):
         return "picture"
     if label.startswith("document"):
         return "file"
@@ -78,6 +80,23 @@ def _cpm(value, max_cpm):
     return cpm
 
 
+def _pay(plan, settings):
+    """The pay line: "80 CPM", or "30%" when the driver is paid a percentage of gross (9 December 2026:
+    a post said "Payment 30%" and the template had no place for it). Each is checked against its limit."""
+    try:
+        percent = int(plan.get("percent") or 0)
+    except (TypeError, ValueError):
+        raise Refused("the percentage is not a whole number") from None
+    if percent:
+        limit = int(settings.get("maxPercentPay") or 0)
+        if not limit:
+            raise Refused("percentage pay is not allowed on the settings page")
+        if not 0 < percent <= limit:
+            raise Refused(f"{percent}% is above the limit of {limit}% of gross")
+        return f"{percent}%"
+    return f"{_cpm(plan.get('cpm'), settings.get('maxCpm'))} CPM"
+
+
 def _age_ok(birth_year, max_age, year):
     """Refused only when the CDL's birth year makes the driver surely older than the limit (0 = not read)."""
     try:
@@ -103,19 +122,19 @@ def profile_link(person):
     return f"tg://user?id={int(person['id'])}"
 
 
-def caption_html(driver, cpm, years, link):
+def caption_html(driver, pay, years, link):
     """The owner's HIRING caption, as Telegram HTML: the fixed template, every line always there."""
     return (
-        f"Company driver - {cpm} CPM\n\n"
+        f"Company driver - {pay}\n\n"
         f"{html.escape(driver)}\n"
         f"{years:g} yrs of exp\n\n"
         f'<a href="{html.escape(link, quote=True)}">3rd party\'s referral</a>'
     )
 
 
-def caption_text(driver, cpm, years):
+def caption_text(driver, pay, years):
     """The same caption as plain text: what a reader sees, used to find it again after a timeout."""
-    return f"Company driver - {cpm} CPM\n\n{driver}\n{years:g} yrs of exp\n\n3rd party's referral"
+    return f"Company driver - {pay}\n\n{driver}\n{years:g} yrs of exp\n\n3rd party's referral"
 
 
 def build(plan, *, messages, person, source, destination, settings, year=None):
@@ -144,7 +163,7 @@ def build(plan, *, messages, person, source, destination, settings, year=None):
         raise Refused("no photo of the documents was chosen (PDFs are left out: Safety pulls their own)")
     driver = f"{_name(plan.get('last_name'), 'last name')} {_name(plan.get('first_name'), 'first name')}"
     years = _years(plan.get("years_of_experience"), settings.get("minExperienceYears"))
-    cpm = _cpm(plan.get("cpm"), settings.get("maxCpm"))
+    pay = _pay(plan, settings)
     _age_ok(plan.get("birth_year"), settings.get("maxDriverAge"), year or datetime.now(timezone.utc).year)
     tag = " ".join(str(settings.get("hiringTagText") or "").split())
     return {
@@ -154,8 +173,8 @@ def build(plan, *, messages, person, source, destination, settings, year=None):
         "fromTitle": source.get("title") or "",
         "fromUsername": source.get("username") or "",
         "groups": [groups["picture"]],
-        "caption": caption_html(driver, cpm, years, profile_link(person)),
-        "captionText": caption_text(driver, cpm, years),
+        "caption": caption_html(driver, pay, years, profile_link(person)),
+        "captionText": caption_text(driver, pay, years),
         "tag": tag,
         "recruiter": {"id": int(person["id"]), "name": person.get("name") or "", "username": person.get("username") or ""},
         "driver": driver,

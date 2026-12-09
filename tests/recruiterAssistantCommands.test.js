@@ -79,3 +79,10 @@ test("the owner's message to a recruiter keeps the command and waits for ✅ in 
   assert.match(notice, /Your command: ask the rest please/);
   assert.doesNotMatch(notice, /Not sure enough/);
 });
+
+test('a driver paid by percent: the pay line is the percentage (9 December 2026)', () => {
+  const caption = ['Company driver - 30%', '', 'DOE JOHN', '9 yrs of exp', '', LINK].join('\n');
+  assert.ok(validate(hiringBody(caption), 'auto', SETTINGS).draft.hiring);
+  const bad = ['Company driver - 30 percent', '', 'DOE JOHN', '9 yrs of exp', '', LINK].join('\n');
+  assert.throws(() => validate(hiringBody(bad), 'auto', SETTINGS), /hiring/);
+});

@@ -431,7 +431,11 @@ take this CDL from this chat and send it to hiring; very carefully".
   recruiter is asked first (a post without those lines was "not our template").
   The post is one album of PICTURES (an image sent as a file goes as a photo):
   CDL front, back, the other cards; never a PDF (Safety pulls the MVR and PSP).
-  Without a HIRING chat on the page only the post is refused.
+  Without a HIRING chat on the page only the post is refused. A driver paid a
+  percentage of gross gets it in the pay line ("Company driver - 30%", within
+  the settings' limit). A link whose preview shows a picture ("[link photo]",
+  for example a CDL in a channel post) counts as a document and is posted as a
+  photo; the chat model is told the CDL has arrived.
 - **Planning:** Opus, with READ-ONLY tools limited to the chats of the owner's
   two folders (list them, read one, search one). What chats say comes back as
   quoted data; only the owner's words are instructions. It ends with one of

@@ -38,6 +38,9 @@ def _media_label(message):
     if getattr(message, "document", None):
         name = getattr(getattr(message, "file", None), "name", None)
         return f"document: {name}" if name else "document"
+    if getattr(getattr(message, "web_preview", None), "photo", None):
+        # 9 December 2026: a CDL came as a link whose preview shows it; that counts as a document.
+        return "link photo"
     return ""
 
 
@@ -205,7 +208,10 @@ class TelegramReader:
         found = await self.client.get_messages(int(chat_id), ids=int(message_id))
         if found is None or not getattr(found, "media", None):
             return None, None
-        mime = "image/jpeg" if getattr(found, "photo", None) else str(getattr(getattr(found, "file", None), "mime_type", "") or "")
+        if getattr(found, "photo", None) or _media_label(found) == "link photo":
+            mime = "image/jpeg"
+        else:
+            mime = str(getattr(getattr(found, "file", None), "mime_type", "") or "")
         if mime not in ("image/jpeg", "image/png", "application/pdf"):
             return None, None
         data = await self.client.download_media(found, file=bytes)

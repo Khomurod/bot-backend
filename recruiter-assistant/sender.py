@@ -75,7 +75,8 @@ class Sender:
             raise SendError("a photo or file is gone from the chat")
         files = []
         for m in found:
-            if getattr(m, "document", None) and not getattr(m, "photo", None):
+            if (getattr(m, "document", None) or getattr(m, "web_preview", None)) and not getattr(m, "photo", None):
+                # an image sent as a file, or the picture in a link's preview: uploaded as a photo
                 data = await self.client.download_media(m, file=bytes)
                 if not data:
                     raise SendError("a picture sent as a file could not be read")
