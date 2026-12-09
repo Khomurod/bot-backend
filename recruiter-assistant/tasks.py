@@ -64,7 +64,7 @@ TOOLS = [
           {"source_chat_id": {"type": "integer"},
            "message_ids": {"type": "array", "items": {"type": "integer"}},
            "last_name": {"type": "string"}, "first_name": {"type": "string"},
-           "years_of_experience": {"type": "number"}, "cpm": {"type": "integer"},
+           "years_of_experience": {"type": "number"}, "cpm": {"type": "integer"}, "percent": {"type": "integer"},
            "birth_year": {"type": "integer"},
            "recruiter_user_id": {"type": "integer"}, "summary": {"type": "string"}}),
     _tool("propose_message",
@@ -97,8 +97,11 @@ you do sends anything:
    - years of CDL-A experience: from the chat; if nobody gave them, from the CDL-A "Original Issue Date"
      on the MVR or the CDL (look_at_documents; full years to today); if that cannot be read either, do
      not post: propose_message to ask the recruiter first;
-   - CPM: from the chat; if nobody gave it, the owner's standard offer from THE OWNER'S RULES; if the
-     rules give none, ask the recruiter first.
+   - pay: the CPM ("cpm"), or the percentage of gross when the driver is paid by percent ("percent",
+     "cpm" 0); if nobody gave it, the owner's standard offer from THE OWNER'S RULES; if the rules give
+     none, ask the recruiter first.
+   A [link photo] is the picture in a link's preview (for example a CDL in a channel post): it counts as a
+   document the recruiter sent, and is posted like a photo.
    Read only the name, the birth year and the issue date: never write the date of birth, the license
    number, the address or the violations anywhere. Never invent a fact.
 3. The recruiter who referred the driver is the person who sent the documents in a private chat, or the
