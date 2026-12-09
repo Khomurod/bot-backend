@@ -85,6 +85,10 @@ class FakeHub:
     async def advance_cursor(self, chat_id, message_id):
         self.cursor_store[str(chat_id)] = max(int(message_id), int(self.cursor_store.get(str(chat_id), 0)))
 
+    async def owner_answered(self, chat_id, message_id):
+        self.owner_answers = getattr(self, "owner_answers", []) + [(str(chat_id), int(message_id))]
+        await self.advance_cursor(chat_id, message_id)
+
     async def record(self, event):
         self.events.append(event)
         return {"inserted": True}
