@@ -15,6 +15,9 @@
  *   cached.
  * GET /api/gross-race/safety/latest — the newest event of all, for the example
  *   page /dispatch/examplesam; signed in, full admin access.
+ * POST /api/gross-race/safety/replay, GET /api/gross-race/safety/screens — the
+ *   Display page (full admin): put the newest shown event with a road clip to
+ *   every keyed screen once more, and when each board last asked.
  * GET|PUT /api/gross-race/safety/settings, POST /api/gross-race/safety/screen-link
  *   — Settings → Gross Grand Prix; signed in, full admin access. The link's key
  *   is shown to a full administrator so the screens can be set up; it is never
@@ -41,6 +44,7 @@ function createGrossRaceSafetyRoutes({
     if (!key || !KEY_SHAPE.test(key)) return res.status(404).json(NOT_FOUND);
     try {
       if (!(await feed.screenAllowed(key))) return res.status(404).json(NOT_FOUND);
+      feed.noteScreen(req.query.view);
       return res.json(await feed.screenEvents());
     } catch (err) {
       console.error('[GROSS-RACE] safety events failed:', err.message);
@@ -64,6 +68,33 @@ function createGrossRaceSafetyRoutes({
       console.error('[GROSS-RACE] the latest safety event failed:', err.message);
       return res.status(500).json({ error: 'Failed to load the latest safety event' });
     }
+  });
+
+  const REPLAY_REFUSED = {
+    off: [409, 'Samsara events on the screens are switched off (Settings → Gross Grand Prix).'],
+    not_ready: [409, 'The database update for this feature has not run yet.'],
+    none: [404, 'No Samsara event of the kinds the screens show has been recorded yet.'],
+    no_video: [404, 'The latest events have no road video yet. Try again in a few minutes.'],
+  };
+
+  router.post('/api/gross-race/safety/replay', authMiddleware, async (req, res) => {
+    try {
+      const { replay, reason } = await feed.replayLatest();
+      if (!replay) {
+        const [status, error] = REPLAY_REFUSED[reason] || [500, 'Could not show the event'];
+        return res.status(status).json({ error, reason, screens: feed.screensSeen() });
+      }
+      console.log(`[GROSS-RACE] latest safety event put on the screens again by ${who(req) || 'an admin'}`);
+      return res.json({ replay, screens: feed.screensSeen() });
+    } catch (err) {
+      console.error('[GROSS-RACE] showing the latest safety event again failed:', err.message);
+      return res.status(500).json({ error: 'Could not show the event' });
+    }
+  });
+
+  router.get('/api/gross-race/safety/screens', authMiddleware, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    return res.json({ screens: feed.screensSeen() });
   });
 
   async function settingsView() {

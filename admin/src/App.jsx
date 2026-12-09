@@ -14,6 +14,7 @@ import { DEFAULT_PAGE_KEY, hashForRoute, routeFromHash } from "./navigation/page
 const GroupsPage = lazy(() => import("./pages/GroupsPage"));
 const CommunicationsPage = lazy(() => import("./pages/CommunicationsPage"));
 const BirthdaysPage = lazy(() => import("./pages/BirthdaysPage"));
+const DisplayPage = lazy(() => import("./pages/DisplayPage"));
 const FacebookLeadsPage = lazy(() => import("./pages/FacebookLeadsPage"));
 const LeadsPage = lazy(() => import("./pages/LeadsPage"));
 const MileageBonusPage = lazy(() => import("./pages/MileageBonusPage"));
@@ -131,6 +132,7 @@ const PAGE_COMPONENTS = {
   // bookmarked `#broadcast` opens that tab instead of Driver Groups.
   communications: (route) => <CommunicationsPage {...route} />,
   company_birthdays: (route) => <BirthdaysPage {...route} />,
+  display: () => <DisplayPage />,
   // Monitoring
   operations: (route) => <OperationsPage {...route} />,
   system_health: () => <SystemHealthPage />,

@@ -117,6 +117,7 @@ export default function GrossRacePage({ view, ownChunk = OWN_CHUNK, reload = rel
   // A safety event waits for the celebration, its video, the sound test, and a birthday or climb already on screen.
   const safety = useSafetyEvents({
     screenKey: example ? null : screenKey,
+    view,
     example,
     isBusy: () => celebrating.current || sound.active.current || video.active.current
       || birthday.active.current || rankUp.showing.current,

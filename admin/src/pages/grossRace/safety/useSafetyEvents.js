@@ -5,7 +5,10 @@ import { tabStorage } from "../pageVersion";
 import { playChime } from "../rankUp/chime";
 import { markShown, nextEvent, readShown, showPlan, stageAt } from "./safetyQueue";
 
-const POLL_MS = 30_000;
+// Ten seconds, so the Display page's "show it again" reaches the screens quickly;
+// the server answers from memory between its own 30-second reads.
+const POLL_MS = 10_000;
+const REPLAYED_KEY = "grossRace.safetyReplayed";
 /** On the example page, the board between two showings of the same event. */
 export const EXAMPLE_GAP_MS = 8_000;
 
@@ -15,9 +18,12 @@ const DEFAULT_API = { getRaceSafety, getLatestSafetyEvent };
  * Samsara safety events on the race board (docs/architecture/
  * gross-race-safety-events.md; the owner, 9 December 2026).
  *
- * - **A screen opened with the secret link** (`screenKey`) asks every 30
+ * - **A screen opened with the secret link** (`screenKey`) asks every 10
  *   seconds; any other screen never asks, so nothing changes on it. Each event
  *   is shown once per tab (safetyQueue.js), with the climb chime.
+ * - **"Show it again"** from the Display page arrives as `replay` ({ id,
+ *   event }): shown next, once per order (its id is remembered in the tab),
+ *   even if this tab showed that event before, marked "Shown again".
  * - **The example page** (`example`, /dispatch/examplesam) asks for the newest
  *   event of all, as a signed-in administrator, and shows it again and again,
  *   EXAMPLE_GAP_MS apart. `example.status` says when it cannot: `signin`,
@@ -30,13 +36,15 @@ const DEFAULT_API = { getRaceSafety, getLatestSafetyEvent };
  * overlays and the reload check see a show the moment it starts.
  */
 export default function useSafetyEvents({
-  screenKey = null, example = false, isBusy = () => false, storage = tabStorage(), api = DEFAULT_API, chime = playChime,
+  screenKey = null, view = "", example = false, isBusy = () => false, storage = tabStorage(), api = DEFAULT_API,
+  chime = playChime,
 } = {}) {
   const [show, setShow] = useState(null);
   const [exampleState, setExampleState] = useState(example ? { status: "loading" } : null);
   const active = useRef(false);
   const feed = useRef({ events: [], map: null });
   const shown = useRef(null);
+  const replayed = useRef(null);
   const nextExampleAt = useRef(0);
   const busy = useRef(isBusy);
   busy.current = isBusy;
@@ -56,13 +64,13 @@ export default function useSafetyEvents({
     }
     if (!screenKey) return;
     try {
-      const answer = await api.getRaceSafety(screenKey);
-      feed.current = { events: answer.events || [], map: answer.map || null };
+      const answer = await api.getRaceSafety(screenKey, view);
+      feed.current = { events: answer.events || [], map: answer.map || null, replay: answer.replay || null };
     } catch (err) {
       // A link that no longer works answers 404: show nothing. A lost connection keeps what was held.
       if (err && err.status === 404) feed.current = { events: [], map: null };
     }
-  }, [example, screenKey, api]);
+  }, [example, screenKey, view, api]);
 
   useEffect(() => { if (asks) load(); }, [asks, load]);
   useVisibleInterval(load, POLL_MS, asks);
@@ -82,17 +90,26 @@ export default function useSafetyEvents({
     }
     if (!asks || busy.current()) return;
     let event = null;
+    let again = false;
     if (example) {
       if (now >= nextExampleAt.current) event = feed.current.events[0] || null;
     } else {
       if (!shown.current) shown.current = readShown(storage);
-      event = nextEvent(feed.current.events, shown.current);
+      if (!replayed.current) replayed.current = readShown(storage, REPLAYED_KEY);
+      const order = feed.current.replay;
+      if (order && order.id && order.event && order.event.video && !replayed.current.has(order.id)) {
+        markShown(storage, replayed.current, order.id, REPLAYED_KEY);
+        event = order.event;
+        again = true;
+      } else {
+        event = nextEvent(feed.current.events, shown.current);
+      }
       if (event) markShown(storage, shown.current, event.key);
     }
     if (!event) return;
     active.current = true;
     const plan = showPlan(event, now);
-    setShow({ event, map: feed.current.map, plan, stage: plan.stage });
+    setShow({ event, map: feed.current.map, plan, stage: plan.stage, again });
     Promise.resolve().then(() => chime()).catch(() => {});
   }, [show, asks, example, storage, chime]);
 

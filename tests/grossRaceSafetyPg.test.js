@@ -75,6 +75,8 @@ test('the last half hour, oldest first; the newest event; counts per behaviour',
 
   assert.deepEqual((await db.recentSafetyEvents({ minutes: 30, limit: 1 })).map((e) => e.samsaraEventId), ['new-2']);
   assert.equal((await db.latestSafetyEvent()).samsaraEventId, 'new-2');
+  assert.deepEqual((await db.latestShownEvents({ hidden: ['braking'], limit: 3 })).map((e) => e.samsaraEventId), ['new-1']);
+  assert.deepEqual((await db.latestShownEvents({ hidden: [], limit: 2 })).map((e) => e.samsaraEventId), ['new-2', 'new-1']);
   assert.deepEqual(await db.behaviorCounts({ days: 30 }), [
     { behavior: 'braking', count: 2 },
     { behavior: 'followingDistance', count: 1 },

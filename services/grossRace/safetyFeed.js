@@ -23,6 +23,12 @@ const EVENTS_TTL_MS = 30_000;
 const SETTINGS_TTL_MS = 60_000;
 const WINDOW_MINUTES = 30;
 const PLACE_TIMEOUT_MS = 8_000;
+// The Display page's "show the latest event" (December 2026): how long the
+// order stands for a screen that has not asked yet, and how many of the newest
+// events are tried for one whose road clip can be had.
+const REPLAY_MS = 3 * 60_000;
+const REPLAY_CANDIDATES = 3;
+const VIEWS = new Set(['dispatchers', 'teams']);
 
 const DEFAULT_TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const DEFAULT_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -53,6 +59,8 @@ function createSafetyFeed({
   let settings = { value: undefined, at: 0, pending: null };
   let events = { list: [], at: 0, pending: null };
   const places = new Map();
+  let replay = null;
+  const seen = { dispatchers: null, teams: null };
 
   function cached(holder, ttl, read, apply) {
     if (holder.value !== undefined && now() - holder.at < ttl) return Promise.resolve(holder.value);
@@ -129,7 +137,8 @@ function createSafetyFeed({
       placeOf(event);
       if (clips.stateOf(key).status === 'ready') ready.push(toScreen(event, key, { withClip: true }));
     }
-    return { enabled: true, events: await Promise.all(ready), map: tiles() };
+    const order = replay && now() < replay.until ? { id: replay.id, event: replay.event } : null;
+    return { enabled: true, events: await Promise.all(ready), replay: order, map: tiles() };
   }
 
   /**
@@ -157,12 +166,47 @@ function createSafetyFeed({
     return state.status === 'ready' ? state.file : null;
   }
 
+  /**
+   * The Display page's button: the newest event of the kinds the screens show
+   * whose road clip can be had (the newest REPLAY_CANDIDATES tried, each clip
+   * waited for once), put to every keyed screen for REPLAY_MS. A screen shows
+   * it once, even if it showed that event before.
+   * @returns {{ replay: object|null, reason: string|null }} reason: `off`, `not_ready`, `none`, `no_video`
+   */
+  async function replayLatest() {
+    const value = await getSettings();
+    if (!value) return { replay: null, reason: 'not_ready' };
+    if (!value.enabled) return { replay: null, reason: 'off' };
+    const candidates = await db.latestShownEvents({ hidden: value.hiddenBehaviors, limit: REPLAY_CANDIDATES });
+    if (!candidates.length) return { replay: null, reason: 'none' };
+    for (const event of candidates) {
+      const key = eventKeyOf(event.samsaraEventId);
+      await clips.ensure(event, key, { wait: true });
+      if (clips.stateOf(key).status !== 'ready') continue;
+      const id = screenKey.sha256(`replay:${key}:${now()}`).slice(0, 16);
+      replay = { id, event: await toScreen(event, key, { withClip: true }), until: now() + REPLAY_MS };
+      return { replay: { id, event: replay.event, until: new Date(replay.until).toISOString() }, reason: null };
+    }
+    return { replay: null, reason: 'no_video' };
+  }
+
+  /** A keyed screen asked (its board); the Display page says when each was last seen. */
+  function noteScreen(view) {
+    if (VIEWS.has(view)) seen[view] = new Date(now()).toISOString();
+  }
+
+  function screensSeen() {
+    return { ...seen };
+  }
+
   /** After a save: the next request reads the settings again. */
   function invalidateSettings() {
     settings = { value: undefined, at: 0, pending: null };
   }
 
-  return { screenAllowed, screenEvents, latestEvent, clipFile, invalidateSettings, getSettings };
+  return {
+    screenAllowed, screenEvents, latestEvent, replayLatest, noteScreen, screensSeen, clipFile, invalidateSettings, getSettings,
+  };
 }
 
-module.exports = { createSafetyFeed, eventKeyOf, mapTiles, EVENTS_TTL_MS, SETTINGS_TTL_MS, WINDOW_MINUTES };
+module.exports = { createSafetyFeed, eventKeyOf, mapTiles, EVENTS_TTL_MS, SETTINGS_TTL_MS, WINDOW_MINUTES, REPLAY_MS };

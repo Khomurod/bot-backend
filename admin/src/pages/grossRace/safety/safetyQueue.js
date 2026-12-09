@@ -35,10 +35,10 @@ export function nextEvent(events, shown) {
   return null;
 }
 
-/** The keys this tab already showed; empty when storage is missing or unreadable. */
-export function readShown(storage) {
+/** The keys this tab already showed (or, under another `name`, the orders it obeyed); empty when storage fails. */
+export function readShown(storage, name = SHOWN_KEY) {
   try {
-    const list = JSON.parse(storage.getItem(SHOWN_KEY) || "[]");
+    const list = JSON.parse(storage.getItem(name) || "[]");
     return new Set(Array.isArray(list) ? list.filter((k) => typeof k === "string") : []);
   } catch {
     return new Set();
@@ -46,10 +46,10 @@ export function readShown(storage) {
 }
 
 /** Remember a shown key (the last MAX_REMEMBERED). Never throws. */
-export function markShown(storage, shown, key) {
+export function markShown(storage, shown, key, name = SHOWN_KEY) {
   shown.add(key);
   try {
-    storage.setItem(SHOWN_KEY, JSON.stringify([...shown].slice(-MAX_REMEMBERED)));
+    storage.setItem(name, JSON.stringify([...shown].slice(-MAX_REMEMBERED)));
   } catch {
     // Kept in memory for this page: at worst a reload shows it once more.
   }

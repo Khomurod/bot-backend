@@ -34,6 +34,7 @@ export const PAGE_KEYS = Object.freeze([
   // Communications
   'communications',
   'company_birthdays',
+  'display',
   // Monitoring
   'operations',
   'system_health',

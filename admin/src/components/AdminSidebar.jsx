@@ -33,6 +33,8 @@ const NAV_SECTIONS = [
     items: [
       { key: 'communications', icon: 'message', label: 'Messages' },
       { key: 'company_birthdays', icon: 'cake', label: 'Birthdays' },
+      // The office race screens: show a Samsara event again, which screens are on.
+      { key: 'display', icon: 'monitor', label: 'Display' },
     ],
   },
   {

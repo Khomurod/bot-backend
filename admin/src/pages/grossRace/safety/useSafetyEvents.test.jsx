@@ -39,7 +39,7 @@ describe("useSafetyEvents", () => {
     const chime = vi.fn().mockResolvedValue(true);
     const storage = memoryStorage();
     const { result } = renderHook(() => useSafetyEvents({ screenKey: KEY, api, storage, chime }));
-    await waitFor(() => expect(api.getRaceSafety).toHaveBeenCalledWith(KEY));
+    await waitFor(() => expect(api.getRaceSafety).toHaveBeenCalledWith(KEY, ""));
     act(() => { result.current.tick(T); });
     expect(result.current.show).toMatchObject({ event: EVENT, map: MAP, stage: "map" });
     expect(result.current.active.current).toBe(true);
@@ -108,5 +108,26 @@ describe("useSafetyEvents", () => {
     await waitFor(() => expect(b.result.current.example.status).toBe("none"));
     act(() => { b.result.current.tick(T); });
     expect(b.result.current.show).toBe(null);
+  });
+});
+
+describe("useSafetyEvents, shown again from the Display page", () => {
+  test("an order is shown next, once, even for an event this tab already showed, marked as shown again", async () => {
+    const api = fakeApi();
+    const storage = memoryStorage();
+    const { result } = renderHook(() => useSafetyEvents({ screenKey: KEY, view: "teams", api, storage, chime: vi.fn() }));
+    await waitFor(() => expect(api.getRaceSafety).toHaveBeenCalledWith(KEY, "teams"));
+    act(() => { result.current.tick(T); });
+    act(() => { result.current.tick(T + END); });
+    expect(result.current.show).toBe(null);
+
+    api.getRaceSafety.mockResolvedValue({ enabled: true, events: [EVENT], replay: { id: "order-1", event: EVENT }, map: MAP });
+    const again = renderHook(() => useSafetyEvents({ screenKey: KEY, view: "teams", api, storage, chime: vi.fn() }));
+    await waitFor(() => expect(api.getRaceSafety).toHaveBeenCalledTimes(2));
+    act(() => { again.result.current.tick(T + END + 1000); });
+    expect(again.result.current.show).toMatchObject({ event: EVENT, again: true });
+    act(() => { again.result.current.tick(T + 2 * END + 2000); });
+    act(() => { again.result.current.tick(T + 2 * END + 3000); });
+    expect(again.result.current.show).toBe(null);
   });
 });

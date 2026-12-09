@@ -107,6 +107,20 @@ async function latestSafetyEvent() {
   return mapEvent(rows[0]);
 }
 
+/**
+ * The newest events of the kinds the screens show (any age), newest first:
+ * what the Display page's "show the latest event" picks from.
+ */
+async function latestShownEvents({ hidden = [], limit = 3 } = {}) {
+  const { rows } = await query(
+    `SELECT ${EVENT_COLUMNS} FROM driver_safety_events
+      WHERE NOT (behavior = ANY($1::text[]))
+      ORDER BY occurred_at DESC LIMIT $2`,
+    [hidden, limit],
+  );
+  return rows.map(mapEvent);
+}
+
 /** How many events of each behaviour in the last `days`, for the settings page. */
 async function behaviorCounts({ days = 30 } = {}) {
   const { rows } = await query(
@@ -119,5 +133,6 @@ async function behaviorCounts({ days = 30 } = {}) {
 }
 
 module.exports = {
-  getSafetySettings, saveSafetySettings, saveScreenKey, recentSafetyEvents, latestSafetyEvent, behaviorCounts,
+  getSafetySettings, saveSafetySettings, saveScreenKey, recentSafetyEvents, latestSafetyEvent, latestShownEvents,
+  behaviorCounts,
 };

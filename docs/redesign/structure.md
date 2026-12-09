@@ -50,6 +50,7 @@ configuration last.
 | | Recruiter KPIs | `#recruiter_kpis` (`/overview`, `/targets`) | Daily call performance, and the targets it is scored against (a tab since November 2026) |
 | **Communications** | Messages | `#communications` (`/send`, `/surveys`, `/scheduled`, `/history`; `/edit_by_link` opens History, whose "Have a message link?" section it became in November 2026) | What the bot says to driver groups |
 | | Birthdays | `#company_birthdays` (`/birthdays`, `/employees`) | Employees, their birthday cards and wishes |
+| | Display | `#display` | The office race screens: show the latest Samsara event on them again, and which screens are on (December 2026, `docs/architecture/gross-race-safety-events.md`) |
 | **Monitoring** | Needs Attention | `#operations` (`/findings`, `/history`, `/checks`, `/identity`, `/learning`) | Where records disagree, what was corrected, what may be corrected automatically, driver identity, Wenze's suggestions |
 | | System Health | `#system_health` | Whether every background job is actually running — what needs a look first, each group one line below (November 2026) |
 | | Logs | `#logs` | Every change Wenze made in Bitrix — who, what, why — every write Bitrix refused or did not answer, and every press, reply, status-sync attempt or home-time card move stopped before writing; super administrators only (November 2026, `docs/architecture/activity-log.md`) |

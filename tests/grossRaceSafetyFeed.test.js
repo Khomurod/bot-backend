@@ -25,7 +25,7 @@ function ev(id, behavior, extra = {}) {
   };
 }
 
-function setup({ settings = SETTINGS, events = [], ready = [], latest = null } = {}) {
+function setup({ settings = SETTINGS, events = [], ready = [], latest = null, shown = [] } = {}) {
   let clock = Date.parse('2026-12-09T20:20:00Z');
   const reads = { settings: 0, events: 0 };
   const ensured = [];
@@ -33,6 +33,7 @@ function setup({ settings = SETTINGS, events = [], ready = [], latest = null } =
     getSafetySettings: async () => { reads.settings += 1; return settings; },
     recentSafetyEvents: async () => { reads.events += 1; return events; },
     latestSafetyEvent: async () => latest,
+    latestShownEvents: async ({ hidden, limit }) => { reads.shown = { hidden, limit }; return shown; },
   };
   const readyKeys = new Set(ready.map(eventKeyOf));
   const clips = {
@@ -119,4 +120,36 @@ test('a clip file only for its own token while it is on disk', async () => {
   assert.equal(feed.clipFile(shown.key, 'nope'), null);
   assert.equal(feed.clipFile(eventKeyOf('e2'), token), null);
   assert.equal(feed.clipFile('../../etc/passwd', token), null);
+});
+
+test('the Display page\'s button: the newest shown event with a road clip goes to every keyed screen, for three minutes', async () => {
+  const { feed, reads, ensured, advance } = setup({ shown: [ev('n1', 'braking'), ev('n2', 'crash')], ready: ['n2'] });
+  const { replay, reason } = await feed.replayLatest();
+  assert.equal(reason, null);
+  assert.deepEqual(reads.shown, { hidden: ['unsafeParking'], limit: 3 });
+  assert.deepEqual(ensured, [{ id: 'n1', wait: true }, { id: 'n2', wait: true }], 'the newest without a clip is passed over');
+  assert.equal(replay.event.key, eventKeyOf('n2'));
+  assert.ok(replay.event.video);
+  const answer = await feed.screenEvents();
+  assert.deepEqual(answer.replay, { id: replay.id, event: replay.event });
+  advance(3 * 60_000);
+  assert.equal((await feed.screenEvents()).replay, null, 'a screen that asks later does not get a stale order');
+});
+
+test('the button refuses when switched off, before the migration, with no event or no video', async () => {
+  assert.equal((await setup({ settings: { ...SETTINGS, enabled: false } }).feed.replayLatest()).reason, 'off');
+  assert.equal((await setup({ settings: null }).feed.replayLatest()).reason, 'not_ready');
+  assert.equal((await setup().feed.replayLatest()).reason, 'none');
+  assert.equal((await setup({ shown: [ev('n1', 'braking')] }).feed.replayLatest()).reason, 'no_video');
+});
+
+test('each board says when it last asked; anything else is ignored', () => {
+  const { feed, advance } = setup();
+  assert.deepEqual(feed.screensSeen(), { dispatchers: null, teams: null });
+  feed.noteScreen('teams');
+  advance(5000);
+  feed.noteScreen('dispatchers');
+  feed.noteScreen('<script>');
+  feed.noteScreen(undefined);
+  assert.deepEqual(feed.screensSeen(), { dispatchers: '2026-12-09T20:20:05.000Z', teams: '2026-12-09T20:20:00.000Z' });
 });
