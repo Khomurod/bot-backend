@@ -72,3 +72,10 @@ describe("SafetyOverlay, a clip that will not play", () => {
     expect(screen.getByText("The video could not be played on this screen.")).toBeTruthy();
   });
 });
+
+describe("SafetyOverlay, shown again", () => {
+  test("an event the Display page sent again is marked so", () => {
+    render(<SafetyOverlay show={{ ...show("show"), again: true }} />);
+    expect(screen.getByText("Shown again")).toBeTruthy();
+  });
+});

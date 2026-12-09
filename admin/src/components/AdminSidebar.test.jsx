@@ -36,7 +36,7 @@ describe("AdminSidebar", () => {
     expect(NAV_SECTIONS.map((s) => s.items.map((i) => i.label))).toEqual([
       ["Driver Groups", "Live Locations", "Home Time", "Mileage Bonuses", "Retention"],
       ["Leads", "Customer Inquiries", "Recruiter KPIs"],
-      ["Messages", "Birthdays"],
+      ["Messages", "Birthdays", "Display"],
       ["Needs Attention", "System Health", "Logs"],
       ["Telegram Users", "Settings"],
     ]);

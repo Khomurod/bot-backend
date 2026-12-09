@@ -31,6 +31,9 @@ function fakeFeed(t) {
     latestEvent: async () => ({ event: { key: 'abc' }, videoStatus: 'ready', map: null }),
     clipFile: (key, token) => (key === 'aaaa1111bbbb2222cccc3333' && token === 'ok' ? file : null),
     invalidateSettings: () => { calls.invalidated += 1; },
+    noteScreen: (view) => { calls.seen = view; },
+    screensSeen: () => ({ dispatchers: '2026-12-09T20:20:00.000Z', teams: null }),
+    replayLatest: async () => calls.replayAnswer || { replay: { id: 'r1', event: { key: 'abc' }, until: 'x' }, reason: null },
   };
 }
 
@@ -64,7 +67,7 @@ test('a screen without the link\'s key gets a plain 404; with it, the events', a
   const { base } = serve(t);
   assert.equal((await fetch(`${base}/api/gross-race/safety`)).status, 404);
   assert.equal((await fetch(`${base}/api/gross-race/safety`, { headers: { 'X-Screen-Key': 'w'.repeat(32) } })).status, 404);
-  const res = await fetch(`${base}/api/gross-race/safety`, { headers: { 'X-Screen-Key': GOOD } });
+  const res = await fetch(`${base}/api/gross-race/safety?view=teams`, { headers: { 'X-Screen-Key': GOOD } });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');
   assert.deepEqual((await res.json()).events, [{ key: 'abc' }]);
@@ -82,7 +85,7 @@ test('a clip only for its token, as an uncached MP4', async (t) => {
 
 test('the example and the settings need the full-admin sign-in', async (t) => {
   const { base } = serve(t, { admin: false });
-  for (const [method, route] of [['GET', 'latest'], ['GET', 'settings'], ['PUT', 'settings'], ['POST', 'screen-link']]) {
+  for (const [method, route] of [['GET', 'latest'], ['GET', 'settings'], ['PUT', 'settings'], ['POST', 'screen-link'], ['POST', 'replay'], ['GET', 'screens']]) {
     assert.equal((await fetch(`${base}/api/gross-race/safety/${route}`, { method })).status, 401, route);
   }
   const signedIn = serve(t);
@@ -136,4 +139,30 @@ test('before the migration has run, the settings say so', async (t) => {
   const db = { ...fakeDb(), getSafetySettings: async () => null };
   const { base } = serve(t, { db });
   assert.deepEqual(await (await fetch(`${base}/api/gross-race/safety/settings`)).json(), { ready: false });
+});
+
+test('Display: the button answers with what was sent and the screens; a refusal says why', async (t) => {
+  const { base, feed } = serve(t);
+  const sent = await fetch(`${base}/api/gross-race/safety/replay`, { method: 'POST' });
+  assert.equal(sent.status, 200);
+  const body = await sent.json();
+  assert.equal(body.replay.id, 'r1');
+  assert.deepEqual(body.screens, { dispatchers: '2026-12-09T20:20:00.000Z', teams: null });
+
+  for (const [reason, status, words] of [['off', 409, /switched off/], ['none', 404, /No Samsara event/], ['no_video', 404, /no road video yet/]]) {
+    feed.calls.replayAnswer = { replay: null, reason };
+    const res = await fetch(`${base}/api/gross-race/safety/replay`, { method: 'POST' });
+    assert.equal(res.status, status, reason);
+    assert.match((await res.json()).error, words);
+  }
+  const screens = await (await fetch(`${base}/api/gross-race/safety/screens`)).json();
+  assert.deepEqual(screens, { screens: { dispatchers: '2026-12-09T20:20:00.000Z', teams: null } });
+});
+
+test('a keyed screen\'s board is noted; a refused one is not', async (t) => {
+  const { base, feed } = serve(t);
+  await fetch(`${base}/api/gross-race/safety?view=dispatchers`, { headers: { 'X-Screen-Key': 'w'.repeat(32) } });
+  assert.equal(feed.calls.seen, undefined);
+  await fetch(`${base}/api/gross-race/safety?view=dispatchers`, { headers: { 'X-Screen-Key': GOOD } });
+  assert.equal(feed.calls.seen, 'dispatchers');
 });

@@ -42,8 +42,9 @@ const NO_VIDEO = {
  *    counting down the 30 seconds;
  * 3. `leaving` — both slide away and the board is back.
  *
- * `example` marks the example page (/dispatch/examplesam) on screen, so a
- * replay is never taken for a new event.
+ * `example` marks the example page (/dispatch/examplesam) on screen, and
+ * `show.again` an event the Display page asked to show once more, so a replay
+ * is never taken for a new event.
  */
 export default function SafetyOverlay({ show, example = false, videoStatus = null }) {
   const { event, map, stage } = show;
@@ -89,7 +90,9 @@ export default function SafetyOverlay({ show, example = false, videoStatus = nul
         </aside>
         {stage === "show" && <div className="gr-safety-progress"><i style={{ animationDuration: `${SHOW_MS}ms` }} /></div>}
       </div>
-      {example && <div className="gr-safety-example">Example: the latest Samsara event</div>}
+      {(example || show.again) && (
+        <div className="gr-safety-example">{example ? "Example: the latest Samsara event" : "Shown again"}</div>
+      )}
     </div>
   );
 }

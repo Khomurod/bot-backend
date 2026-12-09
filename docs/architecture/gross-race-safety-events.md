@@ -96,9 +96,10 @@ their clip, on average after about six minutes.
 
 ## On the screen (`admin/src/pages/grossRace/safety/`)
 
-- `useSafetyEvents` asks every 30 seconds (only with a key) and shows each
-  event **once per tab**, oldest first, remembered in `sessionStorage` so the
-  board's own reload after a deploy does not replay them.
+- `useSafetyEvents` asks every 10 seconds (only with a key; the server
+  answers from memory between its own 30-second reads) and shows each event
+  **once per tab**, oldest first, remembered in `sessionStorage` so the board's
+  own reload after a deploy does not replay them.
 - **Order**: the 4 PM celebration, its video and the sound test go first; an
   event also waits for a birthday or a climb card already on screen; a birthday
   and a climb card wait for an event. The page does not reload itself for a new
@@ -125,6 +126,24 @@ hidden), played the same way, again and again, eight seconds of board between.
   shows the event with "The video is not uploaded yet" or "Samsara has no road
   video for this event".
 
+## Communications → Display (the owner, 9 December 2026)
+
+A page of its own for the screens, full admins only:
+
+- **"Show the latest Samsara event"** (`POST /api/gross-race/safety/replay`):
+  the newest event of the kinds the screens show whose road clip can be had
+  (the three newest tried, each clip waited for once), put to every keyed
+  screen for three minutes. Each screen shows it next, once per order (the
+  order's id is remembered in the tab), even if it showed that event before,
+  marked "Shown again", and still after the 4 PM celebration. Refused in plain
+  words when the feature is off, no event is recorded, or none of the newest
+  has a road video yet. The order lives in the server's memory: a restart
+  forgets it, which costs at most one press.
+- **The screens** (`GET /api/gross-race/safety/screens`): when each board,
+  opened with the link, last asked (it sends `view` with each poll); "on" when
+  within the last minute. In memory, so "not seen since the server started"
+  after a deploy until the screens ask again.
+
 ## Settings → Gross Grand Prix → Samsara events on the screens
 
 Full admins (`admin.full_access`, like the celebration video): the switch (on
@@ -147,11 +166,12 @@ the same tab carry the link once there is one.
 | `server/routes/grossRaceSafetyRoutes.js` | the routes above |
 | `admin/src/pages/grossRace/safety/` | the queue (pure), the hook, the show, the map, the example note |
 | `admin/src/pages/settings/grossRace/SafetyScreensCard.jsx` | the settings card |
+| `admin/src/pages/DisplayPage.jsx` | Communications → Display |
 
 ## Tests
 
 ```
 node --test tests/grossRaceSafetyClips.test.js tests/grossRaceScreenKey.test.js tests/grossRaceSafetyFeed.test.js tests/grossRaceSafetyRoutes.test.js tests/api-surface.test.js
 node --test tests/grossRaceSafetyPg.test.js   # requires TEST_DATABASE_URL
-npm test --prefix admin -- --run src/pages/grossRace/safety src/pages/settings src/App.test.jsx
+npm test --prefix admin -- --run src/pages/grossRace/safety src/pages/settings src/pages/DisplayPage.test.jsx src/App.test.jsx
 ```
