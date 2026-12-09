@@ -68,18 +68,27 @@ def card_name(text):
     return lines[index].strip() if index is not None else ""
 
 
+def _words(text):
+    return {w for w in re.findall(r"[A-Za-z']+", str(text or "").upper()) if len(w) > 1}
+
+
 def pick_card(posts, recruiter_id, username, driver):
-    """@returns (the card, the candidates): the card only when exactly one fits."""
-    candidates = [m for m in posts if m.from_owner and is_card(m.text) and not has_phone(m.text)
-                  and refers_to(getattr(m, "links", ()), recruiter_id, username)]
-    if len(candidates) == 1:
-        return candidates[0], candidates
-    wanted = {w for w in re.findall(r"[A-Za-z']+", str(driver or "").upper()) if len(w) > 1}
-    if wanted:
-        named = [m for m in candidates if wanted <= set(re.findall(r"[A-Za-z']+", card_name(m.text).upper()))]
-        if len(named) == 1:
-            return named[0], candidates
-    return None, candidates
+    """@returns (the card, the candidates, already): the card to add the phone to only when the driver's
+    NAME from the recruiter's message matches this recruiter's card (the newest such card); `already` is
+    that card when it has a phone already (then nothing is done).
+
+    9 December 2026: with one card of this recruiter left without a phone, the phone went to ANOTHER
+    driver's card (the right one had its phone added by hand). A card is never picked without the name.
+    """
+    mine = [m for m in posts if m.from_owner and is_card(m.text)
+            and refers_to(getattr(m, "links", ()), recruiter_id, username)]
+    wanted = _words(driver)
+    named = sorted((m for m in mine if wanted and wanted <= _words(card_name(m.text))), key=lambda m: m.id, reverse=True)
+    if not named:
+        return None, [m for m in mine if not has_phone(m.text)], None
+    if has_phone(named[0].text):
+        return None, named, named[0]
+    return named[0], named, None
 
 
 def with_phone_html(plain, html_text, phone):
@@ -103,12 +112,23 @@ def ask(decision, reason):
             "actions": list(decision.get("actions") or []), "reason": reason, "held_by": [], "always_tell": True}
 
 
-async def attach(decision, *, reader, settings, recruiter_id, username):
-    """Turn the model's `driver_phone` into an action that edits the one matching card."""
+def _in_new(phone, new_texts):
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    return bool(digits) and any(digits in "".join(ch for ch in str(t or "") if ch.isdigit()) for t in new_texts)
+
+
+async def attach(decision, *, reader, settings, recruiter_id, username, new_texts=None):
+    """Turn the model's `driver_phone` into an action that edits the one matching card.
+
+    Only a phone in the recruiter's NEW messages counts (9 December 2026: one phone, said once, was
+    proposed again with every later message of the chat, five times).
+    """
     found = decision.pop("driver_phone", None)
     if not found or decision.get("action") == "ask_owner":
         return decision
     phone, driver = found.get("phone"), found.get("driver") or ""
+    if new_texts is not None and phone and not _in_new(phone, new_texts):
+        return decision
     if not phone:
         return ask(decision, f"The recruiter sent a phone for {driver or 'a driver'} that is not a US number. "
                              f"{decision.get('reason') or ''}".strip())
@@ -121,7 +141,9 @@ async def attach(decision, *, reader, settings, recruiter_id, username):
     except Exception as err:  # noqa: BLE001 - not finding the card is asked, never guessed
         return ask(decision, f"The recruiter sent {driver or 'the driver'}'s phone {phone}; HIRING could not be read "
                              f"({type(err).__name__}).")
-    card, candidates = pick_card(posts, recruiter_id, username, driver)
+    card, candidates, already = pick_card(posts, recruiter_id, username, driver)
+    if already is not None:
+        return decision  # the driver's card has a phone already: nothing to add
     if card is None:
         names = ", ".join(card_name(m.text) for m in candidates[:5]) or "none without a phone"
         return ask(decision, f"The recruiter sent {driver or 'a driver'}'s phone {phone}, but I could not tell which "

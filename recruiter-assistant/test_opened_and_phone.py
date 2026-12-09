@@ -93,13 +93,23 @@ class PhoneRulesTest(unittest.TestCase):
 
     def test_which_card(self):
         ali = card(10)
-        self.assertEqual(phones.pick_card([ali, card(11, link="https://t.me/someone_else")], 42, "rec_ali", "")[0], ali)
-        self.assertEqual(phones.pick_card([card(12, link="tg://user?id=42")], 42, "", "")[0].id, 12)
+        self.assertEqual(phones.pick_card([ali, card(11, link="https://t.me/someone_else")], 42, "rec_ali", "John Doe")[0], ali)
+        self.assertEqual(phones.pick_card([card(12, link="tg://user?id=42")], 42, "", "DOE JOHN")[0].id, 12)
         two = [card(13, "DOE JOHN"), card(14, "ROE JANE")]
         self.assertEqual(phones.pick_card(two, 42, "rec_ali", "Jane Roe")[0].id, 14)
-        self.assertIsNone(phones.pick_card(two, 42, "rec_ali", "")[0], "two cards and no name: ask")
-        self.assertIsNone(phones.pick_card([card(15, phone="(313) 555-0142")], 42, "rec_ali", "")[0], "has a phone")
-        self.assertIsNone(phones.pick_card([card(16, owner=False)], 42, "rec_ali", "")[0], "not the owner's")
+        self.assertIsNone(phones.pick_card(two, 42, "rec_ali", "")[0], "no name: ask")
+        self.assertIsNone(phones.pick_card([card(16, owner=False)], 42, "rec_ali", "John Doe")[0], "not the owner's")
+
+    def test_never_another_drivers_card_and_nothing_when_the_phone_is_already_there(self):
+        # 9 December 2026: the right card had its phone already; the only card without one was another driver's.
+        other = card(20, "ROE JANE")
+        his = card(21, "DOE JOHN", phone="(313) 555-0142")
+        found, _, already = phones.pick_card([other, his], 42, "rec_ali", "John Doe")
+        self.assertIsNone(found)
+        self.assertEqual(already.id, 21)
+        self.assertIsNone(phones.pick_card([other], 42, "rec_ali", "John Doe")[0], "a name that matches no card: ask")
+        newest = phones.pick_card([card(22, "DOE JOHN"), card(23, "DOE JOHN")], 42, "rec_ali", "John Doe")[0]
+        self.assertEqual(newest.id, 23, "the newest card with his name")
 
     def test_one_line_after_the_name_and_nothing_else(self):
         plain = card(10).text
@@ -123,6 +133,20 @@ class AttachTest(unittest.IsolatedAsyncioTestCase):
     async def attach(self, decision, posts=(), hiring=str(HIRING)):
         return await phones.attach(decision, reader=Reader(list(posts)), settings={"hiringChatId": hiring},
                                    recruiter_id=42, username="rec_ali")
+
+    async def test_only_a_phone_in_the_new_messages_and_nothing_when_the_card_has_it(self):
+        def d():
+            return {"action": "silent", "messages": [], "actions": [], "confidence": 92,
+                    "driver_phone": {"phone": "(313) 555-0142", "driver": "DOE JOHN"}}
+        posts = [card(10)]
+        old = await phones.attach(d(), reader=Reader(posts), settings={"hiringChatId": str(HIRING)}, recruiter_id=42,
+                                  username="rec_ali", new_texts=["thanks, will send the rest tomorrow"])
+        self.assertEqual(old["actions"], [], "the phone was said earlier: not proposed again")
+        new = await phones.attach(d(), reader=Reader(posts), settings={"hiringChatId": str(HIRING)}, recruiter_id=42,
+                                  username="rec_ali", new_texts=["his number +1 313 555 0142"])
+        self.assertEqual(new["actions"][0]["card_id"], 10)
+        already = await self.attach(d(), [card(11, "ROE JANE"), card(12, phone="(313) 555-0142")])
+        self.assertEqual((already["action"], already["actions"]), ("silent", []), "his card has it: nothing, no question")
 
     async def test_the_phone_becomes_an_edit_of_the_one_card(self):
         d = {"action": "reply", "messages": ["thanks bro"], "actions": [], "confidence": 92,
