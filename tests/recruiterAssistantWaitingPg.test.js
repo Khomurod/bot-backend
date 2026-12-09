@@ -42,3 +42,21 @@ test('a draft waiting 15 minutes is reminded once; a newer one, one waiting over
   assert.deepEqual((await approvals.dueForReminder(15, 60)).map((e) => e.id), [old]);
   assert.deepEqual(await approvals.dueForReminder(15, 60), [], 'once');
 });
+
+test('older drafts of a conversation, or those the owner answered, are retired; openings, commands and other chats are not', { skip: skipWithoutPg() }, async (t) => {
+  const { h, events, approvals } = await setup(t);
+  const first = await waiting(h, events, { messageIds: ['7'] });
+  const second = await waiting(h, events, { messageIds: ['8'] });
+  const opener = await waiting(h, events, { source: 'scan', draft: { messages: ['Hello'], message_id: 12 } });
+  const command = await waiting(h, events, { source: 'command', messageIds: [] });
+  const other = await waiting(h, events, { chatId: '502', messageIds: ['7'] });
+  const third = await waiting(h, events, { messageIds: ['9'] });
+  const retired = await approvals.supersedeInChat('501', { newerThanId: third });
+  assert.deepEqual(retired.map((e) => e.id).sort(), [first, second].sort());
+  const status = async (id) => (await h.query('SELECT status FROM recruiter_assistant_events WHERE id = $1', [id])).rows[0].status;
+  for (const id of [opener, command, other, third]) assert.equal(await status(id), 'awaiting');
+  assert.deepEqual((await approvals.supersedeInChat('501', { ownerMessageId: '9' })).map((e) => e.id), [],
+    'the owner wrote before message 9: the draft answering 9 stays');
+  assert.deepEqual((await approvals.supersedeInChat('501', { ownerMessageId: '10' })).map((e) => e.id), [third]);
+  assert.deepEqual(await approvals.supersedeInChat('501', {}), [], 'nothing without a reason');
+});

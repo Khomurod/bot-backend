@@ -37,6 +37,7 @@ stub('database/recruiterAssistant/events.js', {
   askedRecently: async () => false,
 });
 stub('database/recruiterAssistant/approvals.js', {
+  supersedeInChat: async () => [],
   getEvent: async (id) => (rows.has(String(id)) ? { ...rows.get(String(id)) } : null),
   markAwaiting: async (id, chat, msg) => {
     const r = rows.get(String(id));

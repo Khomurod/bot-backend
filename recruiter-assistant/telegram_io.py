@@ -229,6 +229,15 @@ class TelegramReader:
 
         self.client.add_event_handler(_on_new, events.NewMessage(incoming=True))
 
+    def on_outgoing(self, handler):
+        """Call `handler(chat_id, message_id)` for every message the owner's account sends (the owner, or this
+        worker): a chat the owner answered no longer needs the drafts waiting for it."""
+
+        async def _on_sent(event):
+            await handler(event.chat_id, event.id)
+
+        self.client.add_event_handler(_on_sent, events.NewMessage(outgoing=True))
+
     async def run_until_disconnected(self):
         await self.client.run_until_disconnected()
 

@@ -17,6 +17,7 @@ const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const { noticeFor, sendPlan, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
 const { POST_KEY, driverKey } = require('../../lib/recruiterAssistant/repeats');
 const { foldRepeatOpener, isRepeatQuestion } = require('./repeats');
+const { supersede } = require('./approvals');
 const { safeSend } = require('../telegramHtml');
 
 const SOURCES = ['chat', 'scan', 'catch_up', 'system', 'command'];
@@ -259,6 +260,10 @@ async function recordWorkerEvent(body, { telegram } = {}) {
   const event = await foldRepeatOpener(validate(body, settings.mode, settings));
   const { inserted, event: stored } = await eventsStore.recordEvent(event);
   if (!inserted) return { inserted: false, notified: false };
+  // One live draft per conversation: a newer decision about the chat retires the older drafts still waiting.
+  if (['chat', 'catch_up'].includes(stored.source) && stored.chatId && !stored.draft?.message_id) {
+    await supersede(stored.chatId, { newerThanId: stored.id }, { telegram });
+  }
   const plan = sendPlan(stored, settings.autoMinConfidence);
   let message = noticeFor(stored, { notifyDrafts: settings.notifyDrafts, autoMinConfidence: settings.autoMinConfidence });
   // A "Needs you" about a chat the owner was told about minutes ago is recorded, not told again.

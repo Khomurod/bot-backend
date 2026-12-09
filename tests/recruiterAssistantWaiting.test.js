@@ -22,6 +22,7 @@ function stub(rel, exports) {
 let due = [];
 const calls = [];
 stub('database/recruiterAssistant/approvals.js', {
+  supersedeInChat: async () => [],
   dueForReminder: async (m, within) => { calls.push(['due', m, within]); return due; },
   approveAutomatically: async (id) => { calls.push(['approve', id]); },
 });

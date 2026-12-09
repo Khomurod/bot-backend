@@ -103,6 +103,12 @@ async def run(conf):
             debouncer.poke(chat_id)
 
     reader.on_incoming(on_incoming)
+
+    async def on_outgoing(chat_id, message_id):
+        if chat_id in pipeline.watched_ids():
+            await pipeline.owner_wrote(chat_id, message_id)
+
+    reader.on_outgoing(on_outgoing)
     stopped = {"code": 1}
 
     async def tick():

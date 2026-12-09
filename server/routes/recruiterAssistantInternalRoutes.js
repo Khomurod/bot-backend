@@ -109,7 +109,10 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
       return res.status(400).json({ error: 'invalid cursor' });
     }
     try {
-      return res.json({ lastMessageId: await cursorsStore.advanceCursor(chatId, lastMessageId) });
+      const advanced = await cursorsStore.advanceCursor(chatId, lastMessageId);
+      // The owner wrote the chat's newest message: drafts answering earlier messages are retired (9 December 2026).
+      if (req.body?.ownerAnswered === true) await approvals.supersede(chatId, { ownerMessageId: lastMessageId }, { telegram });
+      return res.json({ lastMessageId: advanced });
     } catch (err) {
       return fail(res, err, 'cursor');
     }

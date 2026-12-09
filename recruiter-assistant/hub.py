@@ -61,6 +61,13 @@ class Hub:
         out = await self._request("PUT", "/cursors", {"chatId": str(chat_id), "lastMessageId": str(message_id)}, attempts=3)
         return out.get("lastMessageId")
 
+    async def owner_answered(self, chat_id, message_id):
+        """The owner wrote the chat's newest message: the cursor moves to it and the hub retires the chat's
+        drafts that answer earlier messages (9 December 2026: they were still reminded, and could be sent)."""
+        body = {"chatId": str(chat_id), "lastMessageId": str(message_id), "ownerAnswered": True}
+        out = await self._request("PUT", "/cursors", body, attempts=3)
+        return out.get("lastMessageId")
+
     async def record(self, event):
         # Safe to retry: the hub stores each event_key once.
         return await self._request("POST", "/events", event, attempts=3)
