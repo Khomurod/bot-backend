@@ -82,11 +82,16 @@ stay in the rules text on the settings page: this repository is public.
   24 hours for the same author and `post_key`, or the same `driver_key`. If
   there is one, the pick is recorded as `silent` with `repeat_of` and the reason
   "Already offered: the same driver as post #… in …": nothing is sent and the
-  owner is not told. A pick folded that way never counts as the first.
+  owner is not told. A pick folded that way never counts as the first, nor
+  does one that expired, failed or went stale, or one the owner was never told
+  about (9 December 2026: a driver whose first draft had expired unanswered
+  was folded when posted again, and lost twice). What counts: sent, waiting,
+  on its way, turned down by the owner, or told to the owner as a question.
 - **A recruiter written to in the last 7 days** (8 December 2026: a driver
   turned down for too little CDL time was reposted ten minutes later with
   other words and no name, and opened again): the hub reads the openings to
-  that author from the week (`recentOpenersTo`). The same driver by name is
+  that author from the week that were actually **sent** (`recentOpenersTo`):
+  "already written to" means a message went out. The same driver by name is
   folded as above. When the drivers cannot be told apart by name (either post
   names nobody), the opening is offered **held**: "already written to on …
   about post #…: same driver?", so it waits for the owner's ✅ in every mode.

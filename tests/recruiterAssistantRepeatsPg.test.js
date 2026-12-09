@@ -22,6 +22,13 @@ async function setup(t) {
 const POST = 'a'.repeat(16);
 const OTHER_POST = 'b'.repeat(16);
 
+async function setStatus(h, id, status, notified = false) {
+  await h.query(
+    `UPDATE recruiter_assistant_events SET status = $2, owner_notified_at = CASE WHEN $3 THEN NOW() ELSE NULL END WHERE id = $1`,
+    [id, status, notified],
+  );
+}
+
 let n = 0;
 function event(over = {}) {
   n += 1;
@@ -39,7 +46,14 @@ test('the first opening for the same post or driver within the day is found', { 
   assert.equal(await events.findRecentOpener(query), null);
   await events.recordEvent(event({ action: 'silent' }));
   assert.equal(await events.findRecentOpener(query), null, 'a folded repeat was never offered');
+  const { event: expired } = await events.recordEvent(event());
+  await setStatus(h, expired.id, 'expired', true);
+  assert.equal(await events.findRecentOpener(query), null, 'an expired draft never went out (9 December 2026: a lead lost twice)');
+  const { event: silentPick } = await events.recordEvent(event());
+  assert.equal(await events.findRecentOpener(query), null, 'a pick the owner was never told about does not count');
+  await setStatus(h, silentPick.id, 'failed');
   const { event: first } = await events.recordEvent(event());
+  await setStatus(h, first.id, 'awaiting');
   assert.deepEqual(await events.findRecentOpener(query), { id: first.id, chatTitle: 'Group A', messageId: 12 });
   assert.equal((await events.findRecentOpener({ ...query, authorId: '602', driverKey: null }))?.id, undefined,
     'the same words from another author are another post');
@@ -67,13 +81,18 @@ test('a "Needs you" told about a chat in the last 15 minutes is seen; a scan pic
   assert.equal(await events.askedRecently('501', second.id, 15), false);
 });
 
-test('the openings to an author in the last days, newest first; a folded one and another author are not', { skip: skipWithoutPg() }, async (t) => {
+test('the openings sent to an author in the last days, newest first; a waiting or folded one and another author are not', { skip: skipWithoutPg() }, async (t) => {
   const { h, events } = await setup(t);
   assert.deepEqual(await events.recentOpenersTo('601', 7), []);
   const { event: first } = await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 40, author_id: '601' } }));
+  await setStatus(h, first.id, 'sent');
   await events.recordEvent(event({ action: 'silent' }));
-  await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 41, author_id: '602', driver_key: 'ROE JANE' } }));
+  const { event: other } = await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 41, author_id: '602', driver_key: 'ROE JANE' } }));
+  await setStatus(h, other.id, 'sent');
+  const { event: waiting } = await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 43, author_id: '601' } }));
+  await setStatus(h, waiting.id, 'awaiting');
   const { event: second } = await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 42, author_id: '601', driver_key: 'DOE SAM' } }));
+  await setStatus(h, second.id, 'sent');
   await h.query("UPDATE recruiter_assistant_events SET created_at = created_at - INTERVAL '1 minute' WHERE id = $1", [first.id]);
   const found = await events.recentOpenersTo('601', 7);
   assert.deepEqual(found.map((e) => [e.id, e.messageId, e.driverKey]), [[second.id, 42, 'DOE SAM'], [first.id, 40, null]]);
