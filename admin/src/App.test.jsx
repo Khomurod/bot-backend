@@ -278,4 +278,19 @@ describe("the race displays have no shell", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  // The example of a Samsara event (December 2026): the dispatchers' board, no
+  // shell, and a note while the latest event cannot be had.
+  test("/dispatch/examplesam opens the dispatchers' board as the example", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline in the test")));
+    try {
+      window.history.replaceState({}, "", "/dispatch/examplesam");
+      render(<App />);
+      await waitFor(() => expect(document.title).toBe("Gross Grand Prix · Dispatchers"));
+      expect(await screen.findByText(/Example page: the latest Samsara event could not be loaded/)).toBeTruthy();
+      expect(screen.queryByText("Sign Out")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

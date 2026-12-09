@@ -462,6 +462,13 @@
       "service": "bot (PUT /api/internal/recruiter-assistant/cursors)",
       "sourceOfTruth": "This table. Only ever moves forward (GREATEST).",
       "danger": "Deleting a row makes the worker start that chat again at its newest message (history is never answered), so nothing is lost or repeated."
+    },
+    "gross_race_safety_settings": {
+      "purpose": "Samsara safety events on the Gross Grand Prix screens (migration 0125): single row - enabled, hidden_behaviors (the Samsara labels NOT shown; unsafeParking by default), the secret screen link's key as sha256 (screen_key_hash) and encrypted only under INTEGRATION_SECRET_KEY (screen_key_encrypted, screen_key_fingerprint), so a full admin can see the link again.",
+      "status": "active",
+      "service": "bot-backend (Settings -> Gross Grand Prix; GET /api/gross-race/safety)",
+      "sourceOfTruth": "This row.",
+      "danger": "screen_key_encrypted opens the drivers' safety videos on the screens: never logged, returned only to a full admin as the link. A new key stops the old link on every screen."
     }
   }
 }

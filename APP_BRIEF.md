@@ -263,6 +263,7 @@ by a number on every stage does not belong in the file everything else fits in.
 | Reporting Facebook leads' Bitrix hiring stages to Meta, and its credentials page (Settings → Facebook ↔ Bitrix: enter, test, save, ON/OFF) | `docs/brief/recruiting.md`, `docs/architecture/meta-crm-settings.md` |
 | Dispatcher Board ↔ Bitrix24: 15-minute comparison; dynamically validated schema; status sync off / dry-run / guarded live; every non-automatic difference asked one at a time (Settings → Dispatcher Board) | `docs/architecture/board-bitrix-check.md` |
 | The Gross Grand Prix displays (`/dispatch`, `/dispatchteam`): the Datatruck read budget, and what a public page may show | `docs/architecture/gross-race.md` |
+| Samsara safety events on those screens: the secret screen link, the road clip, the example page `/dispatch/examplesam` | `docs/architecture/gross-race-safety-events.md` |
 | Samsara settings (the shared `samsara_settings` row, the shared-secret envelope for its API key) and missing-video recovery | `docs/architecture/samsara-settings-and-video-recovery.md` |
 | Every place a Samsara alert is posted, and the per-driver switch for the driver's own group (Driver Groups → driver details) | `docs/architecture/samsara-driver-group-alerts.md` |
 | Where the deployment's settings live (Settings → Secrets, since November 2026): two values in Coolify, everything else encrypted in the app; the boot read; rollback | `docs/architecture/app-secrets.md` |

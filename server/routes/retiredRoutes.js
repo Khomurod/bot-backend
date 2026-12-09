@@ -41,6 +41,9 @@ const express = require('express');
 // Driver Groups — exactly the failure the trailers entry above was added for.
 // `/dispatch` itself is no longer here: since October 2026 it is the Gross
 // Grand Prix dispatchers' race display, a new page, not the Dispatch Center.
+// `/dispatch/examplesam` (December 2026, the example of a Samsara event on
+// that board) is served by server/api.js BEFORE this router, so it never
+// meets the 410; every other `/dispatch/…` still does.
 // `/api/dispatch` is NOT retired either: the four ETA-schedule endpoints under
 // it are live and moved to Settings, and the prefixes here are page paths only.
 //

@@ -79,7 +79,10 @@ function LazyPage({ pageKey, children }) {
  * only those exact paths: `/dispatch/…` was the retired Dispatch Center, which
  * the server answers with 410 before the SPA is ever served, so a held deep
  * link gets "this feature has been removed" rather than the shell quietly
- * rendering Driver Groups. See server/routes/retiredRoutes.js.
+ * rendering Driver Groups. See server/routes/retiredRoutes.js. The one
+ * exception is `/dispatch/examplesam`, the example of a Samsara event on the
+ * dispatchers' board (the owner, 9 December 2026), which the server serves
+ * before that 410 (docs/architecture/gross-race-safety-events.md).
  */
 function routeFromLocation(pathname, hash) {
   // `/dispatchteam/` is the same screen as `/dispatchteam`: a trailing slash
@@ -88,6 +91,7 @@ function routeFromLocation(pathname, hash) {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/dispatch") return { page: "gross_race_dispatchers", tab: null };
   if (path === "/dispatchteam") return { page: "gross_race_teams", tab: null };
+  if (path === "/dispatch/examplesam") return { page: "gross_race_safety_example", tab: null };
   if (pathname === "/recruiters" || pathname.startsWith("/recruiters/")) {
     return { page: "recruiters_public", tab: null };
   }
@@ -151,7 +155,9 @@ export default function App() {
   const menuButtonRef = useRef(null);
   const [passwordFromDrawer, setPasswordFromDrawer] = useState(false);
   const isRecruitersPublicPage = page === "recruiters_public";
-  const grossRaceView = { gross_race_teams: "teams", gross_race_dispatchers: "dispatchers" }[page] || null;
+  const grossRaceView = {
+    gross_race_teams: "teams", gross_race_dispatchers: "dispatchers", gross_race_safety_example: "dispatchers",
+  }[page] || null;
 
   useEffect(() => {
     // Back/forward must move the selected page AND the active sidebar item.
@@ -249,7 +255,11 @@ export default function App() {
 
   // The Gross Grand Prix displays for the office screens — no chrome, no auth.
   if (grossRaceView) {
-    return <LazyPage pageKey={page}><GrossRacePage key={grossRaceView} view={grossRaceView} /></LazyPage>;
+    return (
+      <LazyPage pageKey={page}>
+        <GrossRacePage key={page} view={grossRaceView} example={page === "gross_race_safety_example"} />
+      </LazyPage>
+    );
   }
 
   if (checking) {

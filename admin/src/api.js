@@ -46,6 +46,7 @@ export * from './api/ai';
 export * from './api/safetyMusic';
 export * from './api/system';
 export * from './api/grossRace';
+export * from './api/grossRaceSafety';
 export * from './api/metaCrm';
 export * from './api/boardBitrix';
 export * from './api/adminUsers';

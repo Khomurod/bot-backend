@@ -1,0 +1,203 @@
+/* A Samsara safety event on the race board (safety/SafetyOverlay.jsx), the
+ * owner's variant B: the map flies to the place, then the road clip on the
+ * left and the facts on the right. The page's tokens only. */
+.gross-race .gr-safety {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text);
+  animation: gr-safety-in 600ms ease-out both;
+}
+.gross-race .gr-safety--leaving { animation: gr-safety-out 800ms ease-in both; }
+
+/* ── stage 1: the map flies down to the place ── */
+.gross-race .gr-safety-fly {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  transition: opacity 700ms ease;
+}
+.gross-race .gr-safety--show .gr-safety-fly,
+.gross-race .gr-safety--leaving .gr-safety-fly { opacity: 0; pointer-events: none; }
+.gross-race .gr-safety-map { width: 100%; height: 100%; background: var(--color-neutral-200); }
+.gross-race .gr-safety-fly .gr-safety-map { position: absolute; inset: 0; }
+.gross-race .gr-safety-where {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  z-index: 500;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1vw, 20px);
+  padding: clamp(10px, 1vw, 18px) clamp(18px, 1.8vw, 34px);
+  border-radius: 8px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: clamp(20px, 2vw, 40px);
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--shadow-lg);
+  animation: gr-safety-rise 500ms 2400ms ease-out both;
+}
+.gross-race .gr-safety-where-tag {
+  padding: 4px 12px;
+  border-radius: 4px;
+  background: var(--color-accent);
+  font-size: 0.7em;
+  font-weight: 800;
+}
+
+/* ── stage 2: the clip on the left, the facts on the right ── */
+.gross-race .gr-safety-split {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+}
+.gross-race .gr-safety-cam,
+.gross-race .gr-safety-side { transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.gross-race .gr-safety--map .gr-safety-cam,
+.gross-race .gr-safety--leaving .gr-safety-cam { transform: translateX(-101%); }
+.gross-race .gr-safety--map .gr-safety-side,
+.gross-race .gr-safety--leaving .gr-safety-side { transform: translateX(101%); }
+.gross-race .gr-safety-cam {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #000;
+  min-width: 0;
+}
+.gross-race .gr-safety-cam video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.gross-race .gr-safety-cam-tag {
+  position: absolute;
+  left: clamp(12px, 1.2vw, 24px);
+  top: clamp(12px, 1.2vw, 24px);
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: color-mix(in srgb, #000 60%, transparent);
+  color: #fff;
+  font-size: clamp(12px, 0.9vw, 18px);
+  font-weight: 600;
+}
+.gross-race .gr-safety-novideo {
+  max-width: 70%;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(18px, 1.6vw, 32px);
+  text-align: center;
+}
+.gross-race .gr-safety-side {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-left: 3px solid var(--color-text);
+  background: var(--color-bg);
+}
+.gross-race .gr-safety-head {
+  padding: clamp(14px, 1.4vw, 28px) clamp(18px, 1.8vw, 36px);
+  background: var(--color-accent);
+  color: #fff;
+}
+.gross-race .gr-safety-head small {
+  display: block;
+  font-size: clamp(12px, 0.85vw, 17px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.gross-race .gr-safety-head b { display: block; font-size: clamp(28px, 2.6vw, 56px); font-weight: 800; line-height: 1.05; }
+.gross-race .gr-safety-who {
+  padding: clamp(14px, 1.4vw, 28px) clamp(18px, 1.8vw, 36px);
+  border-bottom: 2px solid var(--color-divider);
+}
+.gross-race .gr-safety-who b { display: block; font-size: clamp(30px, 2.8vw, 60px); font-weight: 800; line-height: 1.05; }
+.gross-race .gr-safety-who span { font-size: clamp(16px, 1.3vw, 28px); color: var(--color-neutral-700); }
+.gross-race .gr-safety-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(6px, 0.6vw, 12px) clamp(14px, 1.4vw, 28px);
+  margin: 0;
+  padding: clamp(14px, 1.4vw, 28px) clamp(18px, 1.8vw, 36px);
+  font-size: clamp(16px, 1.35vw, 28px);
+}
+.gross-race .gr-safety-facts dt { color: var(--color-neutral-600); }
+.gross-race .gr-safety-facts dd { margin: 0; font-weight: 700; }
+.gross-race .gr-safety-mini { min-height: 0; border-top: 2px solid var(--color-divider); }
+.gross-race .gr-safety-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: color-mix(in srgb, var(--color-text) 15%, transparent);
+}
+.gross-race .gr-safety-progress i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  animation: gr-safety-count linear forwards;
+}
+.gross-race .gr-safety-example {
+  position: absolute;
+  left: clamp(12px, 1.2vw, 24px);
+  bottom: clamp(18px, 1.6vw, 32px);
+  z-index: 600;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: clamp(13px, 1vw, 20px);
+  font-weight: 700;
+}
+
+/* ── the pin on both maps ── */
+.gr-safety-pin { position: relative; }
+.gr-safety-pin-dot {
+  position: absolute;
+  inset: 6px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #ec3013;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.gr-safety-pin-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #ec3013;
+  animation: gr-safety-pulse 1.6s ease-out infinite;
+}
+
+@keyframes gr-safety-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gr-safety-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes gr-safety-rise { from { opacity: 0; transform: translate(-50%, 30%); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes gr-safety-count { from { width: 100%; } to { width: 0; } }
+@keyframes gr-safety-pulse { from { transform: scale(0.6); opacity: 0.7; } to { transform: scale(2.6); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gross-race .gr-safety,
+  .gross-race .gr-safety *,
+  .gr-safety-pin-pulse { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/* /dispatch/examplesam: what it is waiting for (SafetyExampleNote.jsx). */
+.gross-race .gr-safety-note {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 44;
+  max-width: min(560px, 90vw);
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: 16px;
+  line-height: 1.4;
+  box-shadow: var(--shadow-lg);
+}
+.gross-race .gr-safety-note a { color: var(--color-accent-400); }

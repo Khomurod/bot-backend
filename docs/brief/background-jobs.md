@@ -97,6 +97,7 @@ return. A dashboard left open overnight therefore costs nothing.
 | Scheduled messages | 60s | was an ungated 30s `setInterval` that polled from background tabs forever |
 | Mileage bonuses | 8s | **only while a run is in progress** |
 | Gross Grand Prix (public, `/dispatch`, `/dispatchteam`) | 30s | 5s only while the server is still reading the week after a restart; the answer is held in memory and costs no query, and Datatruck is read at most once a minute however many screens are open. Each answer names the page build; a screen on an older one reloads itself (`docs/architecture/gross-race.md`) |
+| Gross Grand Prix Samsara events (`GET /api/gross-race/safety`, only a screen opened with the secret link) | 30s | the last half hour of `driver_safety_events` read at most once every 30s however many screens ask, and only while one asks; a clip not on the server yet is looked for in Samsara (GET only) once a minute, for twenty minutes after the event (`docs/architecture/gross-race-safety-events.md`) |
 | Recruiters leaderboard (public) | 60s | only in "today" mode; the server keeps the answer until a call, a recruiter or the KPI settings change (5 min at most), so a poll in between costs no query |
 
 Do not add a bare `setInterval` that fetches — use the hook, or the next
