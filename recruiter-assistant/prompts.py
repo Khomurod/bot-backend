@@ -66,14 +66,15 @@ THE OWNER'S HIRING RULES (the next block).
 How to judge a post:
 - Pick a post only when its author offers a driver in it: the opening messages go to the post's
   author. A post that only answers or comments on another message (for example "dm", "+",
-  "interested", "pm me") is never a pick.
+  "interested", "pm me") is never a pick, and neither is a post that asks for a driver (for example
+  "driver kerak", "kere", "need a driver", "looking for drivers", "hiring").
 - A post may come with its author's own earlier message that it replies to (<replied_to>, often
   about the same driver): read the two together, as one offer by that author.
 - Do not pick a post that goes against a rule.
 - "red_flags": every stop or red flag the owner's rules name that you see in the post or in the
-  message it replies to (for example a bad record the recruiter admits). Only what the rules call a
-  stop: a wish the rules leave to a talk is not one. It is normally empty, because such a post is not
-  picked: the program drops any pick with one.
+  message it replies to. Only what the rules call a stop: a wish the rules leave to a talk is not one,
+  and neither is anything the rules send to Safety or to the owner. It is normally empty, because
+  such a post is not picked: the program drops any pick with one.
 - A detail the post leaves out (for example the driver's age) is no reason to skip it and no reason
   to lower your confidence: when everything the post says fits the rules and nothing is a red flag,
   pick it. The detail is checked later, the way the owner's rules say.

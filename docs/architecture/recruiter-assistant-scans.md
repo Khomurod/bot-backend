@@ -33,6 +33,16 @@ stay in the rules text on the settings page: this repository is public.
   message is never put inside a post, and the model is told that the opening
   goes to the post's author, so a post that only answers another message is no
   pick.
+- **A request for a driver is no offer** (9 December 2026: "Sap completed clean
+  driver kere 2year exp", where "kere" means "needed", was answered as an offer).
+  `prefilter.DEMAND` drops "driver kerak / kere", "kimda bor", "need a driver",
+  "looking for drivers", "hiring" before the model ("asks for a driver (not an
+  offer)"); "ish kerak" (a driver who needs a job) is an offer and kept. The
+  scan job says the same.
+- **Owner-operators and lease are hired** (the owner, 9 December 2026): only
+  lease-to-own is dropped before the model. The percentage limit is a company
+  driver's: an O/O or lease post's percentage is its share of gross ("88%
+  gross") and is left to the model and the owner's rules.
 - **CDL held less than the minimum** (8 December 2026: "3 years exp actual /
   with CDL 5 months" was opened): "CDL 5 months", "CDL-A: 1 year", "18 months
   with CDL" below the minimum experience drop the post before the model,
@@ -84,6 +94,30 @@ stay in the rules text on the settings page: this repository is public.
   in your chat with the recruiter (#id, time)". If either cannot be read, the
   opening goes as approved (the hub's check above still stands).
 
+## A recruiter the owner already talks to, and "bro" (`recruiter-assistant/courtesy.py`)
+
+- A scan pick whose author already has a private chat with the owner (any
+  message in it) is offered **held**: "you already have a chat with this
+  recruiter: answer there, or ✅ to send this opening" (9 December 2026: an
+  existing partner got a cold "Hello / still available?").
+- "bro" (9 December 2026: a draft to a woman said "85 berse bomadimi bro?"): a
+  draft may say it only in a chat where the owner himself has written it
+  (Telegram search of the chat, the owner's messages only). Anywhere else the
+  word is taken out before the draft is recorded. If the chat cannot be read,
+  the word is taken out.
+
+## Regression cases (`recruiter-assistant/replay.py`)
+
+- Every mistake the owner or the watchers find becomes a case: what came in
+  (posts or a chat), what the model answered that day, and what must happen.
+- The cases come from real chats, so they are kept in a private file outside
+  this repository. The public tests use made-up ones.
+- `python recruiter-assistant/replay.py CASES.json` replays every case through
+  the real code (prefilter, scan, chat, outbox) with the recorded model answer,
+  and prints pass / fail / model only.
+- **No merge while any case fails.** Cases marked `model_only` check the
+  model itself; they wait for a runner where the model key is (the server).
+
 ## One "Needs you" per chat in 15 minutes
 
 - A "Needs you" (`ask_owner`) about a conversation is not told again when the
@@ -95,5 +129,5 @@ stay in the rules text on the settings page: this repository is public.
 
 ## Tests
 
-`recruiter-assistant/test_scan_rules.py`, `recruiter-assistant/test_scan_comments.py`, `recruiter-assistant/test_opener_once.py`, `tests/recruiterAssistantRepeats.test.js`,
+`recruiter-assistant/test_scan_rules.py`, `recruiter-assistant/test_scan_comments.py`, `recruiter-assistant/test_batch_1209.py`, `recruiter-assistant/test_opener_once.py`, `tests/recruiterAssistantRepeats.test.js`,
 `tests/recruiterAssistantRepeatsPg.test.js`.

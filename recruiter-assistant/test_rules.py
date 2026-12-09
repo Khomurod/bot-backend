@@ -48,8 +48,8 @@ class PrefilterTest(unittest.TestCase):
 
     def test_hard_rules_drop_with_a_reason(self):
         cases = {
-            "Lease driver, 6 yrs exp": "lease or owner-operator",
-            "Owner operator looking for a carrier": "lease or owner-operator",
+            "Lease-to-own driver, 6 yrs exp": "lease-to-own",
+            "Lease purchase program wanted, 5 yrs": "lease-to-own",
             "CDL A, wants 32% of gross": "asks more than 30% of gross",
             "W2 legal driver, 5 years exp": "W2",
             "Driver with his wife as a passenger": "wants a passenger",

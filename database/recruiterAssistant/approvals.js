@@ -107,6 +107,41 @@ async function expireOld(approvalMinutes) {
   return rows.map(shape);
 }
 
+/**
+ * Drafts waiting for the owner's ✅ longer than `minutes` and never reminded
+ * (migration 0126), marked reminded in the same move, so each is reminded once.
+ * Only those whose notice arrived: the reminder is a reply to it.
+ */
+async function dueForReminder(minutes) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET reminded_at = NOW()
+      WHERE status = 'awaiting' AND reminded_at IS NULL AND owner_message_id IS NOT NULL
+        AND created_at < NOW() - make_interval(mins => $1::int)
+      RETURNING *`,
+    [Number(minutes)],
+  );
+  return rows.map(shape);
+}
+
+/**
+ * Replies in a conversation still waiting for ✅ after `minutes` (never an
+ * opening to a post's author, never the owner's own command): they expire now,
+ * so the recruiter can be given a holding answer instead.
+ */
+async function expireForStall(minutes) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = 'expired', decided_at = NOW()
+      WHERE status = 'awaiting' AND action = 'reply' AND source IN ('chat', 'catch_up')
+        AND NOT COALESCE(draft ? 'message_id', false)
+        AND created_at < NOW() - make_interval(mins => $1::int)
+      RETURNING *`,
+    [Number(minutes)],
+  );
+  return rows.map(shape);
+}
+
 /** Decisions sent in the last hour (the owner's hourly cap). */
 async function sentLastHour() {
   const { rows } = await query(
@@ -173,6 +208,8 @@ module.exports = {
   approveAutomatically,
   decide,
   expireOld,
+  dueForReminder,
+  expireForStall,
   sentLastHour,
   claimApproved,
   finishSend,
