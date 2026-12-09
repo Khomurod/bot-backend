@@ -27,6 +27,7 @@ from collections import Counter
 
 import catchup
 import courtesy
+import hiring_context
 import decisions
 import phones
 import prefilter
@@ -46,6 +47,7 @@ class Pipeline:
         self.brain = brain
         self.hub = hub
         self.learner = learner
+        self.hiring_cards = hiring_context.HiringCards(reader)
         self.clock = clock
         self.log = log
         self.new_key = new_key or (lambda: uuid.uuid4().hex)
@@ -220,6 +222,16 @@ class Pipeline:
     def _lock(self, chat_id):
         return self._locks.setdefault(chat_id, asyncio.Lock())
 
+    async def owner_wrote(self, chat_id, message_id):
+        """The owner (or the assistant, sending) wrote in a chat it reads: the cursor moves past it, and the
+        hub retires the chat's drafts that answer earlier messages. Never throws."""
+        try:
+            await self.hub.owner_answered(chat_id, message_id)
+            key = str(chat_id)
+            self.cursors[key] = max(int(self.cursors.get(key, 0)), int(message_id))
+        except Exception as err:  # noqa: BLE001 - the next message moves the cursor anyway
+            self.log(f"[RA] could not report the owner's answer in {chat_id}: {type(err).__name__}")
+
     async def _advance(self, chat_id, message_id):
         if not message_id:
             return
@@ -300,7 +312,7 @@ class Pipeline:
             return
         newest = new[-1]
         if newest.from_owner:
-            await self._advance(chat_id, newest.id)
+            await self.owner_wrote(chat_id, newest.id)
             return
         info = {**await self.reader.chat_info(chat_id), "id": chat_id}
         if not info.get("is_private"):
@@ -311,7 +323,11 @@ class Pipeline:
         if not self.budget_ok():
             await self._budget_reached()
             return
-        user_text = prompts.chat_user_text(info, history, self._examples(chat_id, history))
+        theirs = next((m for m in reversed(new) if not m.from_owner), newest)
+        hiring_text = ""
+        if info.get("is_private"):
+            hiring_text = await self.hiring_cards.text(self.settings, theirs.sender_id, theirs.sender_username)
+        user_text = prompts.chat_user_text(info, history, self._examples(chat_id, history), hiring_text)
         answer, decision, cost, extra = await self.asker.chat(
             user_text, [m.text for m in new if not m.from_owner], lambda a: self._finalize_chat(a, chat_id))
         if decision is None:
@@ -319,7 +335,6 @@ class Pipeline:
             self.retry_chats.add(chat_id)
             self.log(f"[RA] chat {chat_id} postponed: {answer['problem']}")
             return
-        theirs = next((m for m in reversed(new) if not m.from_owner), newest)
         decision = await phones.attach(decision, reader=self.reader, settings=self.settings,
                                        recruiter_id=theirs.sender_id, username=theirs.sender_username)
         decision = await courtesy.mind_bro(decision, self.reader, chat_id)

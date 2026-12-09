@@ -39,6 +39,7 @@ stub('database/recruiterAssistant/events.js', {
   askedRecently: async () => false,
 });
 stub('database/recruiterAssistant/approvals.js', {
+  supersedeInChat: async () => [],
   markAwaiting: async (id, chat, msg) => { Object.assign(rows.get(id), { status: 'awaiting', ownerMessageId: msg }); },
   approveAutomatically: async () => { throw new Error('a command is never approved by itself'); },
 });

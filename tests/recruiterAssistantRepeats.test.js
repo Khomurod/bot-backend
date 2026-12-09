@@ -42,6 +42,7 @@ stub('database/recruiterAssistant/events.js', {
   markOwnerNotified: async () => {},
 });
 stub('database/recruiterAssistant/approvals.js', {
+  supersedeInChat: async () => [],
   approveAutomatically: async (id) => { approved.push(id); },
   markAwaiting: async () => null,
 });

@@ -33,6 +33,9 @@ empty list), each one of:
 seen in this chat. Never anyone else: an action to any other chat is refused by the program.
 For a forward, "from_chat" is this chat's id unless the rules say otherwise.
 
+<hiring>, when shown, lists this recruiter's drivers already posted to HIRING: check it before saying a
+driver was or was not posted, and never say "not posted" when it is not shown.
+
 "driver_phone": when the recruiter's new messages give the phone number of a driver whose documents
 were already posted to HIRING, put the number and the driver's name as it is in that post (LAST FIRST);
 the program adds the number to that HIRING post. Never write the number in your messages. Otherwise
@@ -181,12 +184,13 @@ def examples_text(found):
     return "<examples>\n" + "\n\n".join(items) + "\n</examples>\n"
 
 
-def chat_user_text(chat, history, examples=""):
-    """The owner's similar past answers, then the conversation, oldest first; the newest messages are last."""
+def chat_user_text(chat, history, examples="", hiring=""):
+    """The owner's similar past answers, the recruiter's drivers already in HIRING (hiring_context.py),
+    then the conversation, oldest first; the newest messages are last."""
     kind = "private chat" if chat.get("is_private") else "group"
     lines = "\n".join(_line(m) for m in history)
     return (
-        f"{examples}"
+        f"{examples}{hiring}"
         f"Chat: {_quote(chat.get('title') or 'unknown')} ({kind}, chat id {chat.get('id', 'unknown')})\n"
         f"<chat>\n{lines}\n</chat>\n"
         "The last messages above are new. Decide the owner's next step."

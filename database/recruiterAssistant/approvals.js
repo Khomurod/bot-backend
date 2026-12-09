@@ -126,6 +126,30 @@ async function dueForReminder(minutes, withinMinutes = 60) {
   return rows.map(shape);
 }
 
+/**
+ * A conversation's drafts still waiting for ✅ that are no longer what the
+ * chat needs (9 December 2026: three near-identical drafts for one burst of
+ * messages, and drafts still reminded after the owner had answered): those
+ * older than `newerThanId` (a newer draft for the chat was just recorded), or
+ * those answering messages before `ownerMessageId` (the owner wrote it in the
+ * chat). They become `stale`, so they are never sent and never reminded.
+ * Never an opening to a post's author, never the owner's own command.
+ */
+async function supersedeInChat(chatId, { newerThanId = null, ownerMessageId = null } = {}) {
+  if (!newerThanId && !ownerMessageId) return [];
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events
+        SET status = 'stale', decided_at = NOW()
+      WHERE status = 'awaiting' AND chat_id = $1::bigint AND source IN ('chat', 'catch_up')
+        AND NOT COALESCE(draft ? 'message_id', false)
+        AND ($2::bigint IS NULL OR id < $2::bigint)
+        AND ($3::bigint IS NULL OR COALESCE((SELECT MAX(m) FROM unnest(message_ids) AS m), 0) < $3::bigint)
+      RETURNING *`,
+    [String(chatId), newerThanId ? String(newerThanId) : null, ownerMessageId ? String(ownerMessageId) : null],
+  );
+  return rows.map(shape);
+}
+
 /** Decisions sent in the last hour (the owner's hourly cap). */
 async function sentLastHour() {
   const { rows } = await query(
@@ -193,6 +217,7 @@ module.exports = {
   decide,
   expireOld,
   dueForReminder,
+  supersedeInChat,
   sentLastHour,
   claimApproved,
   finishSend,

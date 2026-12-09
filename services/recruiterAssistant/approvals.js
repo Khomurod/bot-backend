@@ -91,6 +91,23 @@ async function claimForWorker({ telegram } = {}) {
 }
 
 /**
+ * A conversation moved on: its older drafts waiting for ✅ become stale and
+ * their notices say so (database/recruiterAssistant/approvals.js →
+ * supersedeInChat). Never throws.
+ * @returns {Promise<number>} how many
+ */
+async function supersede(chatId, opts, { telegram } = {}) {
+  try {
+    const moved = await approvalsStore.supersedeInChat(chatId, opts);
+    for (const event of moved) await tellOutcome(telegram, event);
+    return moved.length;
+  } catch (err) {
+    console.warn(`[RA] could not retire the chat's older drafts (${err?.code || err?.message || 'error'})`);
+    return 0;
+  }
+}
+
+/**
  * The worker's report on one claimed draft. `sent` lists the messages it put
  * in Telegram, kept so they are never learned from as the owner's own answers.
  * @returns {Promise<boolean>} whether it moved
@@ -115,5 +132,5 @@ async function reportFromWorker(id, { outcome, error, sent } = {}, { telegram } 
 }
 
 module.exports = {
-  CALLBACK_PATTERN, press, claimForWorker, reportFromWorker, tellOutcome,
+  CALLBACK_PATTERN, press, claimForWorker, reportFromWorker, tellOutcome, supersede,
 };

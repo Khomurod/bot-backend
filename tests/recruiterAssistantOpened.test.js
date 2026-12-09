@@ -21,7 +21,8 @@ function stub(rel, exports) {
 const opened = [];
 let moved;
 stub('database/recruiterAssistant/settings.js', { getSettings: async () => ({ autoMinConfidence: 85 }) });
-stub('database/recruiterAssistant/approvals.js', { finishSend: async () => moved });
+stub('database/recruiterAssistant/approvals.js', {
+  supersedeInChat: async () => [], finishSend: async () => moved });
 stub('database/recruiterAssistant/openedChats.js', { noteOpened: async (chatId, eventId) => { opened.push([String(chatId), eventId]); } });
 stub('services/recruiterAssistant/learning.js', { recordSent: async () => 0 });
 
