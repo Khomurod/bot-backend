@@ -39,6 +39,12 @@ SAP_CLEAN = re.compile(
     r"\bno\s+sap\b|\bsap\s*[:\-]?\s*(?:no|none|clean|n/?a)\b|\bsap\b[^.\n]{0,25}\b(?:complet|done|finish|passed|cleared)",
     _FLAGS,
 )
+# 9 December 2026: a post with a Clearinghouse "PROHIBITED STATUS" was asked about as "not in the rules":
+# a prohibited driver may not drive until the SAP program is done, so it is an open SAP.
+CLEARINGHOUSE_PROHIBITED = re.compile(
+    r"\bprohibited\s+status\b|\b(?:clearing\s*house|clh)\b[^\n]{0,40}\bprohibited\b|\bprohibited\b[^\n]{0,20}\b(?:clearing\s*house|clh)\b",
+    _FLAGS,
+)
 AMAZON = re.compile(r"\bamazon\b|\brelay\s+loads?\b", _FLAGS)
 NO_AMAZON = re.compile(r"\bno\s+amazon\b|\bnot\s+amazon\b", _FLAGS)
 ONLY_OTHER_TRAILER = re.compile(
@@ -138,7 +144,7 @@ def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30)
         reasons.append(f"asks more than {int(max_percent)}% of gross" if max_percent else "asks a percentage of gross")
     if FIXED_PAY.search(text):
         reasons.append("asks fixed pay")
-    if SAP_MENTION.search(text) and not SAP_CLEAN.search(text):
+    if (SAP_MENTION.search(text) and not SAP_CLEAN.search(text)) or CLEARINGHOUSE_PROHIBITED.search(text):
         reasons.append("SAP not completed")
     if AMAZON.search(text) and not NO_AMAZON.search(text):
         reasons.append("Amazon loads")

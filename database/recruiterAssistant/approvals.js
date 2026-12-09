@@ -108,18 +108,20 @@ async function expireOld(approvalMinutes) {
 }
 
 /**
- * Drafts waiting for the owner's ✅ longer than `minutes` and never reminded
- * (migration 0126), marked reminded in the same move, so each is reminded once.
- * Only those whose notice arrived: the reminder is a reply to it.
+ * Drafts waiting for the owner's ✅ longer than `minutes` (but not longer than
+ * `withinMinutes`: an old one is not reminded) and never reminded (migration
+ * 0126), marked reminded in the same move, so each is reminded once. Only
+ * those whose notice arrived: the reminder is a reply to it.
  */
-async function dueForReminder(minutes) {
+async function dueForReminder(minutes, withinMinutes = 60) {
   const { rows } = await query(
     `UPDATE recruiter_assistant_events
         SET reminded_at = NOW()
       WHERE status = 'awaiting' AND reminded_at IS NULL AND owner_message_id IS NOT NULL
         AND created_at < NOW() - make_interval(mins => $1::int)
+        AND created_at > NOW() - make_interval(mins => $2::int)
       RETURNING *`,
-    [Number(minutes)],
+    [Number(minutes), Number(withinMinutes)],
   );
   return rows.map(shape);
 }

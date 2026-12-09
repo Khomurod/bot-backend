@@ -22,7 +22,7 @@ let due = [];
 let stale = [];
 const calls = [];
 stub('database/recruiterAssistant/approvals.js', {
-  dueForReminder: async (m) => { calls.push(['due', m]); return due; },
+  dueForReminder: async (m, within) => { calls.push(['due', m, within]); return due; },
   expireForStall: async (m) => { calls.push(['stall', m]); return stale; },
   approveAutomatically: async (id) => { calls.push(['approve', id]); },
 });
@@ -56,15 +56,18 @@ test('which drafts become "checking", and when', () => {
   assert.equal(stalls(opener, 'auto'), false, 'an opening to a post\'s author is never stalled');
   assert.equal(stallMinutes(120), 30);
   assert.equal(stallMinutes(20), 20, 'never later than the owner\'s approval time');
-  assert.match(reminderText(reply, { mode: 'auto', approvalMinutes: 120 }), /15 min\)\. With no answer at 30 min, the recruiter is told "checking"/);
-  assert.match(reminderText(opener, { mode: 'auto', approvalMinutes: 120 }), /It expires at 120 min\./);
+  const now = new Date('2026-12-09T16:20:00Z');
+  const at = (min) => ({ createdAt: new Date(now.getTime() - min * 60000).toISOString() });
+  assert.match(reminderText({ ...reply, ...at(17) }, { mode: 'auto', approvalMinutes: 120 }, now),
+    /\(17 min\)\. With no answer at 30 min, the recruiter is told "checking"/, 'the real wait, not always 15');
+  assert.match(reminderText({ ...opener, ...at(42) }, { mode: 'auto', approvalMinutes: 120 }, now), /\(42 min\)\. It expires at 120 min\./);
 });
 
 test('a reminder is a reply to the draft\'s notice', async () => {
   reset();
   due = [reply];
   await remindAndStall({ telegram, settings: { mode: 'auto', approvalMinutes: 120 } });
-  assert.deepEqual(calls[0], ['due', 15]);
+  assert.deepEqual(calls[0], ['due', 15, 60], 'a draft older than an hour is not reminded');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].chat, '42');
   assert.equal(sent[0].extra.reply_parameters.message_id, 300);

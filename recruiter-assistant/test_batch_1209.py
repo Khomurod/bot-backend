@@ -88,6 +88,10 @@ CASES = [
     {"id": "opener twice", "kind": "opener", "post": msg(7, "Company driver, 5 yrs exp, OTR"),
      "author_chat": [msg(3, "Company driver, 5 yrs exp, OTR", owner=True, forwarded=True)],
      "expect": {"sent": False, "why_has": "already in your chat"}},
+    {"id": "owner wrote after: not sent", "kind": "reply", "answers": [2],
+     "history": [msg(2, "we need one ourselves"), msg(3, "aa tushundim, uzr", owner=True)], "expect": {"outcome": "stale"}},
+    {"id": "still the recruiter's turn: sent", "kind": "reply", "answers": [2],
+     "history": [msg(1, "Hello", owner=True), msg(2, "is the job still open?")], "expect": {"outcome": "sent"}},
     {"id": "model only", "kind": "chat", "model_only": True},
     {"id": "a wrong expectation fails", "kind": "prefilter", "text": "Lease to own, 5 yrs", "expect": {"dropped": False}},
 ]
@@ -96,7 +100,8 @@ CASES = [
 class ReplayTest(unittest.TestCase):
     def test_each_kind_passes_a_model_only_case_is_listed_and_a_change_fails(self):
         results = {case_id: (verdict, problems) for case_id, verdict, problems in replay.replay(CASES)}
-        for case_id in ("prefilter kept", "comment", "known recruiter held", "bro", "opener twice"):
+        for case_id in ("prefilter kept", "comment", "known recruiter held", "bro", "opener twice",
+                        "owner wrote after: not sent", "still the recruiter's turn: sent"):
             self.assertEqual(results[case_id][0], "pass", (case_id, results[case_id][1]))
         self.assertEqual(results["model only"][0], "model only")
         self.assertEqual(results["a wrong expectation fails"][0], "fail")

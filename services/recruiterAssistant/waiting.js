@@ -15,7 +15,7 @@ const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const { noticeFor, withStatus } = require('../../lib/recruiterAssistant/messages');
 const {
-  REMIND_AFTER_MINUTES, STALL_TEXT, reminderText, stallMinutes, stalledLine,
+  REMIND_AFTER_MINUTES, REMIND_WITHIN_MINUTES, STALL_TEXT, reminderText, stallMinutes, stalledLine,
 } = require('../../lib/recruiterAssistant/waiting');
 
 async function remind(telegram, event, settings) {
@@ -55,7 +55,7 @@ async function stall(telegram, event, settings, minutes) {
 /** Remind what waits 15 minutes; in Auto, give a reply that waits 30 minutes a holding "checking". */
 async function remindAndStall({ telegram, settings }) {
   try {
-    for (const event of await approvalsStore.dueForReminder(REMIND_AFTER_MINUTES)) await remind(telegram, event, settings);
+    for (const event of await approvalsStore.dueForReminder(REMIND_AFTER_MINUTES, REMIND_WITHIN_MINUTES)) await remind(telegram, event, settings);
     if (settings.mode !== 'auto' || settings.paused) return;
     const minutes = stallMinutes(settings.approvalMinutes);
     for (const event of await approvalsStore.expireForStall(minutes)) await stall(telegram, event, settings, minutes);
