@@ -26,6 +26,7 @@ import uuid
 from collections import Counter
 
 import catchup
+import courtesy
 import decisions
 import phones
 import prefilter
@@ -321,6 +322,7 @@ class Pipeline:
         theirs = next((m for m in reversed(new) if not m.from_owner), newest)
         decision = await phones.attach(decision, reader=self.reader, settings=self.settings,
                                        recruiter_id=theirs.sender_id, username=theirs.sender_username)
+        decision = await courtesy.mind_bro(decision, self.reader, chat_id)
         await self._record(source, chat_id, info, [m.id for m in new], "decided", {**decision, **extra}, answer, cost)
         await self._advance(chat_id, newest.id)
 
@@ -390,6 +392,8 @@ class Pipeline:
             post = by_id[match["message_id"]]
             match["author_id"] = str(post.sender_id) if post.sender_id else None
             match["post_key"] = scanning.post_key(post.text)
+            if match.get("action") == "reply" and post.sender_id and await courtesy.known_recruiter(self.reader, post.sender_id):
+                match["held_by"] = list(match.get("held_by") or []) + [courtesy.KNOWN_RECRUITER]
             await self._record(source, chat_id, info, [post.id], "decided", match)
         summary += f"; {len(kept)} read by the model" + scanning.summary_tail(found, matches, decisions.MIN_CONFIDENCE)
         if problem:

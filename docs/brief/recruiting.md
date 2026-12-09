@@ -241,7 +241,11 @@ for the owner in the last two hours when a chat is first read, and adds a
 driver's phone that a recruiter sends later to the driver's HIRING card. In
 the groups it reads the message a post replies to, never offers a post with a
 red flag, asks the owner first about what the rules do not cover, opens one
-chat per driver a day, and tells one "Needs you" per chat in 15 minutes. Off by default; working hours with catch-up when they open; a daily
+chat per driver a day, and tells one "Needs you" per chat in 15 minutes. It
+skips a post that asks for a driver, keeps owner-operator and lease offers (not
+lease-to-own), asks the owner first before opening a recruiter he already talks
+to, and says "bro" only where the owner does; real cases are replayed before
+every change. Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant
 (super admins). Its HIRING posts, in a later stage, are what Safety Approvals
 reads. Full rules: [`docs/architecture/recruiter-assistant.md`](../architecture/recruiter-assistant.md).

@@ -198,17 +198,17 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         await self.make(brain=brain)
         self.hub.cursor_store[str(SCAN)] = 10
         await self.p.load()
-        self.reader.chats[SCAN] = [msg(10, SCAN), msg(11, SCAN, "Lease driver, 5 yrs exp"),
+        self.reader.chats[SCAN] = [msg(10, SCAN), msg(11, SCAN, "Lease to own wanted, 5 yrs exp"),
                                    msg(12, SCAN, "Company driver, 4 years exp, no SAP, 80 cpm")]
         await self.p.scan_group(SCAN)
         self.assertEqual(len(self.brain.calls), 1)
-        self.assertNotIn("Lease driver", self.brain.calls[0][1])
+        self.assertNotIn("Lease to own", self.brain.calls[0][1])
         picked = [e for e in self.hub.events if e["action"] == "reply"]
         self.assertEqual(len(picked), 1)
         self.assertEqual(picked[0]["draft"]["message_id"], 12)
         self.assertEqual(picked[0]["draft"]["author_id"], "912")
         summary = [e for e in self.hub.events if e["action"] == "silent"][0]
-        self.assertIn("lease or owner-operator: 1", summary["reason"])
+        self.assertIn("lease-to-own: 1", summary["reason"])
         self.assertEqual(self.hub.cursor_store[str(SCAN)], 12)
 
     async def test_a_pick_under_70_percent_is_counted_not_offered(self):

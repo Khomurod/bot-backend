@@ -2,7 +2,7 @@
 
 Pure. Applied to posts in the scanned groups only (a private conversation
 goes to the model whole). CONSERVATIVE BY DESIGN: a post is dropped only when
-its words say so plainly ("lease", "35%", "SAP step 3", "1 year exp");
+its words say so plainly ("lease-to-own", "35%", "SAP step 3", "1 year exp", "driver kerak");
 anything unclear is kept and left to the model, because a good driver
 silently dropped costs more than one extra model call.
 
@@ -14,12 +14,21 @@ import re
 
 _FLAGS = re.IGNORECASE
 
-LEASE = re.compile(
-    r"\blease(?:[\s-]*(?:purchase|to[\s-]*own|op(?:erator)?|driver))?\b|\bowner[\s-]*op(?:erator)?s?\b"
-    r"|\bo\s*/\s*o\b|\bown(?:ing)?\s+(?:his|her|their|a)?\s*(?:own\s+)?authority\b",
+# 9 December 2026 (the owner): owner-operators are hired, and lease drivers too; never lease-to-own.
+LEASE_TO_OWN = re.compile(r"\blease[\s-]*(?:to|2)[\s-]*own\b|\blease[\s-]*purchase\b|\brent[\s-]*to[\s-]*own\b", _FLAGS)
+# An owner-operator or lease offer: its percentage is the share of gross it keeps, not a company driver's pay.
+OWNER_OP = re.compile(r"\bowner[\s-]*op(?:erator)?s?\b|\bo\s*/\s*o\b|\blease\b", _FLAGS)
+PERCENT_PAY = re.compile(r"\b(1[5-9]|[2-6]\d)\s?%", _FLAGS)
+# 9 December 2026: "Sap completed clean driver kere 2year exp" ("kere" = needed) was answered as an
+# offer. A recruiter asking for a driver is a request, never an offer. "ish kerak" (needs a job) is not one.
+DEMAND = re.compile(
+    r"\b(?:drivers?|haydovchi\w*|shofyor\w*)\b(?:\W+\w+){0,4}?\W+(?<!ish )(?<!ishga )(?<!job )(?<!work )ker(?:e|ak)\b"
+    r"|\bkimda\s+bor\b|\blooking\s+for\s+(?:an?\s+)?(?:\w+\s+){0,2}drivers?\b"
+    r"|\bneed(?:ed|s)?\s+(?:an?\s+)?(?:\w+\s+){0,2}drivers?\b|\bdrivers?\s+(?:is\s+|are\s+)?needed\b"
+    r"|\b(?:we\s+are|we're|now)\s+hiring\b|\bhiring\s+(?:\w+\s+){0,2}drivers?\b",
     _FLAGS,
 )
-PERCENT_PAY = re.compile(r"\b(1[5-9]|[2-6]\d)\s?%", _FLAGS)
+DEMAND_REASON = "asks for a driver (not an offer)"
 FIXED_PAY = re.compile(
     r"\$\s?\d[\d,]*(?:\.\d+)?\s*(?:/|per\s+|a\s+)\s*(?:week|wk|day|month)\b"
     r"|\b(?:fixed|flat|guaranteed)\s+(?:pay|salary|weekly|rate)\b|\bweekly\s+salary\b",
@@ -120,10 +129,12 @@ def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30)
     """Plain-words reasons this post breaks a hard rule; an empty list keeps it."""
     text = str(text or "")
     reasons = []
-    if LEASE.search(text):
-        reasons.append("lease or owner-operator")
+    if DEMAND.search(text):
+        reasons.append(DEMAND_REASON)
+    if LEASE_TO_OWN.search(text):
+        reasons.append("lease-to-own")
     percents = [int(m.group(1)) for m in PERCENT_PAY.finditer(text)]
-    if percents and min(percents) > int(max_percent):
+    if percents and min(percents) > int(max_percent) and not OWNER_OP.search(text):
         reasons.append(f"asks more than {int(max_percent)}% of gross" if max_percent else "asks a percentage of gross")
     if FIXED_PAY.search(text):
         reasons.append("asks fixed pay")
