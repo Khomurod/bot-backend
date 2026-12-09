@@ -117,10 +117,18 @@ async function modelStats(days = 7) {
   };
 }
 
+// 9 December 2026: a driver whose first draft had expired ("Too late", nothing sent) was folded as
+// "already offered" when he was posted again, and lost a second time. Only an opening that went out,
+// is still waiting or on its way, was turned down by the owner, or was told to the owner as a
+// question (`recorded` and notified) counts; an expired, failed, stale or never-told one does not.
+const OFFERED = `(status IN ('sent', 'awaiting', 'approved', 'sending', 'rejected')
+                  OR (status = 'recorded' AND owner_notified_at IS NOT NULL))`;
+
 /**
  * The first opening offered in the last `hours` for the same post (same author,
  * same words) or the same driver (lib/recruiterAssistant/repeats.js), or null.
- * One already folded as a repeat does not count: it was never offered.
+ * One already folded as a repeat does not count: it was never offered; nor
+ * one that expired or failed (`OFFERED`).
  */
 async function findRecentOpener({ authorId = null, postKey = null, driverKey = null, hours = 24 }) {
   if (!(authorId && postKey) && !driverKey) return null;
@@ -128,7 +136,7 @@ async function findRecentOpener({ authorId = null, postKey = null, driverKey = n
     `SELECT id, chat_title, draft->>'message_id' AS message_id
        FROM recruiter_assistant_events
       WHERE created_at > NOW() - make_interval(hours => $4::int)
-        AND source IN ('scan', 'catch_up') AND action IN ('reply', 'ask_owner')
+        AND source IN ('scan', 'catch_up') AND action IN ('reply', 'ask_owner') AND ${OFFERED}
         AND draft ? 'message_id'
         AND ((draft->>'author_id' = $1 AND draft->>'post_key' = $2) OR draft->>'driver_key' = $3)
       ORDER BY created_at, id
@@ -140,8 +148,9 @@ async function findRecentOpener({ authorId = null, postKey = null, driverKey = n
 }
 
 /**
- * The openings offered to this post author in the last `days`, newest first
- * (lib/recruiterAssistant/repeats.js → authorVerdict). A folded repeat is not one.
+ * The openings actually sent to this post author in the last `days`, newest
+ * first (lib/recruiterAssistant/repeats.js → authorVerdict): "already written
+ * to" means a message went out.
  */
 async function recentOpenersTo(authorId, days = 7) {
   if (!authorId) return [];
@@ -149,7 +158,7 @@ async function recentOpenersTo(authorId, days = 7) {
     `SELECT id, chat_title, created_at, draft->>'message_id' AS message_id, draft->>'driver_key' AS driver_key
        FROM recruiter_assistant_events
       WHERE created_at > NOW() - make_interval(days => $2::int)
-        AND source IN ('scan', 'catch_up') AND action IN ('reply', 'ask_owner')
+        AND source IN ('scan', 'catch_up') AND action IN ('reply', 'ask_owner') AND status = 'sent'
         AND draft ? 'message_id' AND draft->>'author_id' = $1
       ORDER BY created_at DESC, id DESC
       LIMIT 10`,
