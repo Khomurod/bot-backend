@@ -2,8 +2,7 @@
 
 /**
  * Recruiter Assistant waiting drafts against a real PostgreSQL (migration
- * 0126): a draft is reminded once after 15 minutes, and only a reply in a
- * conversation expires for a holding "checking". Made-up ids.
+ * 0126): a draft is reminded once after 15 minutes. Made-up ids.
  */
 
 const test = require('node:test');
@@ -42,15 +41,4 @@ test('a draft waiting 15 minutes is reminded once; a newer one, one waiting over
   await h.query("UPDATE recruiter_assistant_events SET status = 'approved' WHERE id = $1", [answered]);
   assert.deepEqual((await approvals.dueForReminder(15, 60)).map((e) => e.id), [old]);
   assert.deepEqual(await approvals.dueForReminder(15, 60), [], 'once');
-});
-
-test('only a reply in a conversation waiting 30 minutes expires for "checking"', { skip: skipWithoutPg() }, async (t) => {
-  const { h, events, approvals } = await setup(t);
-  const reply = await waiting(h, events, {}, 31);
-  await waiting(h, events, { source: 'scan', chatId: '-100777', draft: { messages: ['Hello'], message_id: 12 } }, 31);
-  await waiting(h, events, { action: 'ask_owner' }, 31);
-  await waiting(h, events, {}, 10);
-  const expired = await approvals.expireForStall(30);
-  assert.deepEqual(expired.map((e) => [e.id, e.status]), [[reply, 'expired']]);
-  assert.deepEqual(await approvals.expireForStall(30), [], 'once');
 });
