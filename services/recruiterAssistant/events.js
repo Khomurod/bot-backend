@@ -88,12 +88,12 @@ function cleanTier(t) {
 }
 
 // The owner's HIRING caption (recruiter-assistant/hiring.py), checked again here: the only link is the
-// recruiter's own profile, and every other line is the fixed template. The CPM and the years are left
-// out when they are not known (the owner's direct command posts with what is known, 9 December 2026).
+// recruiter's own profile, and every other line is the fixed template, every line always there (9 December
+// 2026: a post without the pay and years lines was "not our template").
 const CAPTION = new RegExp([
-  '^Company driver( - \\d{1,3} CPM)?\\n\\n',
+  '^Company driver - \\d{1,3} CPM\\n\\n',
   "[A-Z][A-Z &#x;0-9'-]{0,120}\\n",
-  '(\\d{1,2}(\\.\\d)? yrs of exp\\n)?\\n',
+  '\\d{1,2}(\\.\\d)? yrs of exp\\n\\n',
   '<a href="(https://t\\.me/[A-Za-z][A-Za-z0-9_]{3,31}|tg://user\\?id=\\d{1,18})">3rd party\'s referral</a>$',
 ].join(''));
 

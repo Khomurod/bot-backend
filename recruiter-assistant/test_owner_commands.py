@@ -1,5 +1,6 @@
 """9 December 2026: the owner's commands it refused ("ask the rest", "post what we already have"),
-the CDL it said it could not read, and the long answers. Made-up chats, people and drivers.
+the CDL it said it could not read, and the HIRING template that must stay whole (a post without the
+pay and years lines was "not our template"). Made-up chats, people and drivers.
 """
 import unittest
 
@@ -10,9 +11,15 @@ from tasks import TaskPlanner
 
 
 class PhotoReader(th.FakeReader):
-    async def photo(self, chat_id, message_id, max_bytes):
+    async def attachment(self, chat_id, message_id, max_bytes):
         found = {m.id: m for m in self.chats[chat_id]}.get(message_id)
-        return b"\xff\xd8 full photo %d" % message_id if found is not None and found.media == "photo" else None
+        if found is None:
+            return None, None
+        if found.media == "photo":
+            return b"jpeg %d" % message_id, "image/jpeg"
+        if found.media.endswith(".pdf"):
+            return b"pdf %d" % message_id, "application/pdf"
+        return None, None
 
 
 def planner(turns, settings=th.SETTINGS):
@@ -22,16 +29,23 @@ def planner(turns, settings=th.SETTINGS):
     return p, brain, hub
 
 
-class HiringWithWhatIsKnownTest(unittest.TestCase):
-    def test_years_and_cpm_not_known_leave_their_lines_out(self):
-        post = th.build(plan={**th.PLAN, "years_of_experience": 0, "cpm": 0})
-        self.assertEqual(post["captionText"], "Company driver\n\nDOE JOHN\n\n3rd party's referral")
-        self.assertEqual(th.build(plan={**th.PLAN, "cpm": 0})["captionText"],
-                         "Company driver\n\nDOE JOHN\n3 yrs of exp\n\n3rd party's referral")
-
-    def test_the_two_year_rule_stops_only_known_years(self):
+class TemplateTest(unittest.TestCase):
+    def test_every_line_is_always_there_and_a_missing_one_is_refused_never_left_out(self):
+        with self.assertRaises(hiring.Refused) as caught:
+            th.build(plan={**th.PLAN, "years_of_experience": 0})
+        self.assertIn("original issue date", str(caught.exception))
+        with self.assertRaises(hiring.Refused) as caught:
+            th.build(plan={**th.PLAN, "cpm": 0})
+        self.assertIn("standard offer", str(caught.exception))
         with self.assertRaises(hiring.Refused):
             th.build(plan={**th.PLAN, "years_of_experience": 1.5})
+
+    def test_pictures_only_in_the_order_given_and_an_image_file_counts(self):
+        messages = [th.msg(5, "document: back.JPG"), th.msg(6), th.msg(7, "document: mvr.pdf")]
+        post = th.build(plan={**th.PLAN, "message_ids": [6, 5, 7]}, messages=messages)
+        self.assertEqual(post["groups"], [[6, 5]], "CDL front, back; the PDF is left out")
+        with self.assertRaises(hiring.Refused):
+            th.build(plan={**th.PLAN, "message_ids": [7]}, messages=messages)
 
     def test_the_birth_year_checks_the_age_limit_and_goes_nowhere_else(self):
         settings = {**th.SETTINGS, "maxDriverAge": 60}
@@ -69,16 +83,16 @@ class OwnerCommandTest(unittest.IsolatedAsyncioTestCase):
         out = await p.run("write to someone")
         self.assertIn("could not prepare the message", out["text"])
 
-    async def test_it_looks_at_the_cdl_photo_and_never_at_a_file_as_one(self):
-        p, brain, _ = planner([[("t1", "look_at_photos", {"chat_id": th.SRC, "message_ids": [5, 7]})],
+    async def test_it_reads_the_cdl_photo_and_the_mvr_pdf(self):
+        p, brain, _ = planner([[("t1", "look_at_documents", {"chat_id": th.SRC, "message_ids": [5, 7, 4]})],
                                [("t2", "cannot_do", {"reason": "done looking"})]])
         await p.run("post the driver")
         result = brain.seen[-1]["content"][0]["content"]
         self.assertEqual(result[0]["type"], "text")
-        self.assertIn("Photos shown, in order: #5", result[0]["text"])
-        self.assertIn("Not a photo or not readable: #7", result[0]["text"])
-        self.assertEqual([b["type"] for b in result[1:]], ["image"])
-        self.assertEqual(result[1]["source"]["media_type"], "image/jpeg")
+        self.assertIn("Shown, in order: #5, #7", result[0]["text"])
+        self.assertIn("not readable: #4", result[0]["text"])
+        self.assertEqual([(b["type"], b["source"]["media_type"]) for b in result[1:]],
+                         [("image", "image/jpeg"), ("document", "application/pdf")])
 
 
 class Sent:
@@ -118,6 +132,41 @@ class CommandSendTest(unittest.IsolatedAsyncioTestCase):
         await Outbox(None, sender, hub, log=lambda *_: None, allowed_ids=lambda: {th.SRC}).run_once()
         self.assertEqual(sender.calls, [])
         self.assertEqual(hub.results[0][0], "failed")
+
+
+class ImageFileClient:
+    """A CDL photo sent as a photo (#5) and one sent as a file (#6)."""
+
+    def __init__(self):
+        self.sent = None
+
+    async def get_messages(self, chat, ids=None):
+        from types import SimpleNamespace as NS
+        return [NS(id=5, media="media-5", photo=True, document=None),
+                NS(id=6, media="media-6", photo=None, document=True, file=NS(name="back.png"))]
+
+    async def download_media(self, message, file=None):
+        return b"png bytes"
+
+    async def send_file(self, to, files, caption=None, parse_mode=None):
+        self.sent = files
+        return [type("M", (), {"id": 900 + n})() for n, _ in enumerate(files)]
+
+    async def get_input_entity(self, peer):
+        return peer
+
+    async def __call__(self, request):
+        return None
+
+
+class AlbumTest(unittest.IsolatedAsyncioTestCase):
+    async def test_an_image_sent_as_a_file_goes_as_a_photo(self):
+        from sender import Sender
+        client = ImageFileClient()
+        ids = await Sender(client).album(th.HIRING, th.SRC, [5, 6], "cap")
+        self.assertEqual(ids, [900, 901])
+        self.assertEqual(client.sent[0], "media-5", "a photo goes by reference")
+        self.assertEqual((client.sent[1].name, client.sent[1].getvalue()), ("back.png", b"png bytes"))
 
 
 if __name__ == "__main__":

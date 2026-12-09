@@ -13,6 +13,7 @@ Pacing: a person types; a few seconds pass between messages, so a burst of
 three does not arrive at once (and Telegram's flood limits stay far away).
 """
 import asyncio
+import io
 import random
 
 import phones
@@ -62,7 +63,9 @@ class Sender:
         return [getattr(m, "id", None) for m in items if m is not None]
 
     async def album(self, to, from_chat, message_ids, caption_html=None):
-        """Send photos or files that are already in Telegram as one album, by reference (no download).
+        """Send pictures that are already in Telegram as one album: photos by reference (no download), an
+        image sent as a file as a photo (read into memory only; 9 December 2026: HIRING posts are photos,
+        never files).
 
         The caption (Telegram HTML, built by hiring.py) goes on the first item.
         @returns the sent message ids.
@@ -70,8 +73,19 @@ class Sender:
         found = await self.client.get_messages(from_chat, ids=[int(i) for i in message_ids])
         if any(m is None or not getattr(m, "media", None) for m in found):
             raise SendError("a photo or file is gone from the chat")
+        files = []
+        for m in found:
+            if getattr(m, "document", None) and not getattr(m, "photo", None):
+                data = await self.client.download_media(m, file=bytes)
+                if not data:
+                    raise SendError("a picture sent as a file could not be read")
+                picture = io.BytesIO(data)
+                picture.name = getattr(getattr(m, "file", None), "name", None) or "photo.jpg"
+                files.append(picture)
+            else:
+                files.append(m.media)
         captions = [caption_html or ""] + [""] * (len(found) - 1)
-        sent = await self.client.send_file(to, [m.media for m in found], caption=captions, parse_mode="html")
+        sent = await self.client.send_file(to, files, caption=captions, parse_mode="html")
         await self._mark_unread(to)
         items = sent if isinstance(sent, list) else [sent]
         return [getattr(m, "id", None) for m in items if m is not None]

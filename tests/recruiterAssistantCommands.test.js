@@ -2,8 +2,8 @@
 
 /**
  * Recruiter Assistant, 9 December 2026: the owner's command may write to a
- * recruiter (a draft that waits for ✅), and a HIRING post may leave out the
- * CPM or years nobody gave. Pure checks; made-up ids.
+ * recruiter (a draft that waits for ✅), and a HIRING caption is always the
+ * whole template. Pure checks; made-up ids.
  */
 
 const test = require('node:test');
@@ -28,15 +28,37 @@ function hiringBody(caption) {
 
 const LINK = '<a href="https://t.me/rec_ali">3rd party\'s referral</a>';
 
-test('a HIRING caption may leave out the CPM or the years nobody gave, and nothing else', () => {
-  const ok = [
-    `Company driver - 80 CPM\n\nDOE JOHN\n3 yrs of exp\n\n${LINK}`,
-    `Company driver\n\nDOE JOHN\n\n${LINK}`,
-    `Company driver\n\nDOE JOHN\n4 yrs of exp\n\n${LINK}`,
-    `Company driver - 75 CPM\n\nDOE JOHN\n\n${LINK}`,
-  ];
-  for (const caption of ok) assert.ok(validate(hiringBody(caption), 'auto', SETTINGS).draft.hiring, caption);
-  for (const caption of [`Company driver\n\nDOE JOHN\ncall 555\n\n${LINK}`, `Company driver\nDOE JOHN\n${LINK}`]) {
+test('a HIRING caption is the whole template, every line always there (9 December 2026)', () => {
+  assert.ok(validate(hiringBody(`Company driver - 80 CPM
+
+DOE JOHN
+3 yrs of exp
+
+${LINK}`), 'auto', SETTINGS).draft.hiring);
+  for (const caption of [
+    `Company driver
+
+DOE JOHN
+
+${LINK}`,
+    `Company driver
+
+DOE JOHN
+4 yrs of exp
+
+${LINK}`,
+    `Company driver - 75 CPM
+
+DOE JOHN
+
+${LINK}`,
+    `Company driver - 80 CPM
+
+DOE JOHN
+call 555
+
+${LINK}`,
+  ]) {
     assert.throws(() => validate(hiringBody(caption), 'auto', SETTINGS), /hiring/, caption);
   }
 });
