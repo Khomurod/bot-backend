@@ -29,6 +29,21 @@ def planner(turns, settings=th.SETTINGS):
     return p, brain, hub
 
 
+class PayAndLinkTest(unittest.TestCase):
+    def test_a_driver_paid_by_percent_gets_the_percent_in_the_pay_line(self):
+        settings = {**th.SETTINGS, "maxPercentPay": 30}
+        post = th.build(plan={**th.PLAN, "percent": 30, "cpm": 0}, settings=settings)
+        self.assertTrue(post["captionText"].startswith("Company driver - 30%"))
+        with self.assertRaises(hiring.Refused):
+            th.build(plan={**th.PLAN, "percent": 35, "cpm": 0}, settings=settings)
+        with self.assertRaises(hiring.Refused):
+            th.build(plan={**th.PLAN, "percent": 25, "cpm": 0}, settings={**th.SETTINGS, "maxPercentPay": 0})
+
+    def test_a_link_whose_preview_shows_the_cdl_is_a_picture(self):
+        post = th.build(plan={**th.PLAN, "message_ids": [5]}, messages=[th.msg(5, "link photo")])
+        self.assertEqual(post["groups"], [[5]])
+
+
 class TemplateTest(unittest.TestCase):
     def test_every_line_is_always_there_and_a_missing_one_is_refused_never_left_out(self):
         with self.assertRaises(hiring.Refused) as caught:
@@ -159,6 +174,12 @@ class ImageFileClient:
         return None
 
 
+class PreviewClient(ImageFileClient):
+    async def get_messages(self, chat, ids=None):
+        from types import SimpleNamespace as NS
+        return [NS(id=7, media="webpage-7", photo=None, document=None, web_preview=NS(photo=True), file=None)]
+
+
 class AlbumTest(unittest.IsolatedAsyncioTestCase):
     async def test_an_image_sent_as_a_file_goes_as_a_photo(self):
         from sender import Sender
@@ -167,6 +188,12 @@ class AlbumTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ids, [900, 901])
         self.assertEqual(client.sent[0], "media-5", "a photo goes by reference")
         self.assertEqual((client.sent[1].name, client.sent[1].getvalue()), ("back.png", b"png bytes"))
+
+    async def test_the_picture_of_a_link_preview_goes_as_a_photo(self):
+        from sender import Sender
+        client = PreviewClient()
+        await Sender(client).album(th.HIRING, th.SRC, [7], "cap")
+        self.assertEqual((client.sent[0].name, client.sent[0].getvalue()), ("photo.jpg", b"png bytes"))
 
 
 if __name__ == "__main__":

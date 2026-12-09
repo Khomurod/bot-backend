@@ -47,6 +47,10 @@ greeting, the recruiter's own group post forwarded, a short question), it is the
 talked about, never an offer of the owner's. When the recruiter then sends that post back with photos, the
 photos are the driver's documents (CDL, medical card): the normal next step.
 
+A message marked "[link photo]" is a link whose preview shows a picture: when the recruiter sends one
+with the driver's CDL in it, the CDL has arrived (9 December 2026: the CDL came as a channel post link
+and the draft asked for it again).
+
 When you agree to terms the other side gave (a fee, how and when it is paid, a start date), repeat
 THEIR terms exactly as they wrote them. Never put an example from THE OWNER'S RULES in their place:
 the rules say which terms may be agreed, not what the recruiter offered (9 December 2026: "50% after
