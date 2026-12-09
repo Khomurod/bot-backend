@@ -235,8 +235,9 @@ owner's own chats (never from what it sent itself). To save tokens it can
 answer "cheapest first" (Haiku, then Sonnet, then Opus only when not sure), and
 a trial shows what that would have done before it is switched on. The owner can
 also command it in the chat to post a driver to HIRING ("take the CDL from the
-chat with Ali and post it to hiring"): it shows a preview with the pictures and
-posts only after ✅. It reads the chats it opened itself, answers what waited
+chat with Ali and post it to hiring"): it reads the name from the CDL photo,
+leaves out what nobody gave, shows a preview with the pictures and posts only
+after ✅; "ask him the rest" becomes a message to the recruiter, also on ✅. It reads the chats it opened itself, answers what waited
 for the owner in the last two hours when a chat is first read, and adds a
 driver's phone that a recruiter sends later to the driver's HIRING card. In
 the groups it reads the message a post replies to, never offers a post with a

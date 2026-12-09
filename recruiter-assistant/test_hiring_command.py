@@ -171,12 +171,16 @@ class PlannerTest(unittest.IsolatedAsyncioTestCase):
         out = await p.run("post it")
         self.assertIn("Nothing will be posted", out["text"])
 
-    async def test_nothing_is_planned_in_shadow_or_without_a_hiring_chat(self):
+    async def test_nothing_is_planned_in_shadow_and_no_hiring_post_without_a_hiring_chat(self):
         out = await self.planner([], settings={**SETTINGS, "mode": "shadow"}).run("post it")
         self.assertIn("Ask me first or Auto", out["text"])
-        out = await self.planner([], settings={**SETTINGS, "hiringChatId": None}).run("post it")
-        self.assertIn("Set the HIRING chat", out["text"])
         self.assertEqual(self.brain.seen, [])
+        # 9 December 2026: a message to a recruiter needs no HIRING chat, so the planner runs; only the post stops.
+        turns = [[("t1", "propose_hiring_post", {"source_chat_id": 0, "message_ids": [], "last_name": "", "first_name": "",
+                                                 "years_of_experience": 0, "cpm": 0, "birth_year": 0,
+                                                 "recruiter_user_id": 0, "summary": ""})]]
+        out = await self.planner(turns, settings={**SETTINGS, "hiringChatId": None}).run("post it")
+        self.assertIn("No HIRING chat is set", out["text"])
 
     async def test_no_final_answer_in_time_is_said(self):
         turns = [[("t%d" % i, "list_chats", {})] for i in range(8)]

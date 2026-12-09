@@ -87,11 +87,12 @@ function cleanTier(t) {
 }
 
 // The owner's HIRING caption (recruiter-assistant/hiring.py), checked again here: the only link is the
-// recruiter's own profile, and every other line is the fixed template.
+// recruiter's own profile, and every other line is the fixed template. The CPM and the years are left
+// out when they are not known (the owner's direct command posts with what is known, 9 December 2026).
 const CAPTION = new RegExp([
-  '^Company driver - \\d{1,3} CPM\\n\\n',
+  '^Company driver( - \\d{1,3} CPM)?\\n\\n',
   "[A-Z][A-Z &#x;0-9'-]{0,120}\\n",
-  '\\d{1,2}(\\.\\d)? yrs of exp\\n\\n',
+  '(\\d{1,2}(\\.\\d)? yrs of exp\\n)?\\n',
   '<a href="(https://t\\.me/[A-Za-z][A-Za-z0-9_]{3,31}|tg://user\\?id=\\d{1,18})">3rd party\'s referral</a>$',
 ].join(''));
 
@@ -172,6 +173,9 @@ function cleanDraft(draft, settings = null) {
   if (key) out.driver_key = key;
   if (POST_KEY.test(String(draft.post_key || ''))) out.post_key = String(draft.post_key);
   if (draft.always_tell === true) out.always_tell = true;
+  // The owner's own command that wrote this draft (9 December 2026: "ask the rest" to a recruiter).
+  const command = text(draft.command, 500);
+  if (command) out.command = command;
   return Object.keys(out).length ? out : null;
 }
 

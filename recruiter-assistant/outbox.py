@@ -13,6 +13,9 @@ owner's hourly cap):
   chat with that author already has the same post from the owner in the last
   day (8 December 2026: one post in two groups, both drafts approved, the same
   opening sent twice): then it is reported failed, with why, and nothing is sent.
+- The owner's own command to write to a recruiter (tasks.py, 9 December 2026)
+  is sent as approved, with no look at whose turn it is (the owner asked for
+  it), but only to a chat the owner allowed.
 - Stage C: then the draft's other actions, in order (send to another chat,
   forward messages), each recipient resolved and checked against the chats the
   owner allowed (`allowed_ids`) right before it is used.
@@ -97,6 +100,11 @@ class Outbox:
                             self.log(f"[RA] could not start reading the opened chat: {type(err).__name__}")
                 return "sent", None
             chat_id = int(item["chatId"])
+            if item.get("source") == "command" and messages and not actions:
+                if chat_id not in self.allowed_ids():
+                    return "failed", "that chat is not one you allowed"
+                self._note(sent, chat_id, await self.sender.reply(chat_id, messages))
+                return "sent", None
             # "messages" are words INTO this chat only for a reply; a HIRING post's caption
             # travels as an action to the hiring chat, never to the recruiter.
             if messages and item.get("action", "reply") == "reply":
