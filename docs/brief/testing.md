@@ -16,14 +16,14 @@ npm run build:schema:check                        # schema.sql is in sync with b
 ```
 
 - **The Node suite passes clean with no secrets and no database.** Verified
-  baseline (2026-12-02, with the leads bot in a recruiter's private chat — deps installed):
-  the 471 non-`*Pg` files
-  with no application env — **4670 tests, 4670 pass, 0 fail, 0 skipped**, exactly what CI's unit job
-  runs — and the 119 `*Pg` files against a local PostgreSQL 16 — **854 tests,
-  854 pass, 0 fail, 0 skipped**. CI runs the non-`*Pg` files with no
+  baseline (2026-12-09, with Samsara events on the race screens — deps installed):
+  the 488 non-`*Pg` files
+  with no application env — **4786 tests, 4786 pass, 0 fail, 0 skipped**, exactly what CI's unit job
+  runs — and the 128 `*Pg` files against a local PostgreSQL 16 — **882 tests,
+  882 pass, 0 fail, 0 skipped**. CI runs the non-`*Pg` files with no
   application env at all and the `*Pg` files against a real Postgres; both jobs
-  fail on any skip. The admin suite is **721 pass** and the Python leads tests
-  **119 pass** (both verified with the same change).
+  fail on any skip. The admin suite is **760 pass**, the Python leads tests
+  **119 pass** and the Recruiter Assistant's **153 pass** (all verified with the same change).
   **A test that pins `now` must pin every other clock it reads.** One pinned
   `now` to 2026-09-20 while the health code compared it with the REAL process
   boot time; on the day the real clock passed the pinned one the answer flipped,
