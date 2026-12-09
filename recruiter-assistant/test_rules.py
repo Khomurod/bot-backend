@@ -52,7 +52,7 @@ class PrefilterTest(unittest.TestCase):
             "Lease purchase program wanted, 5 yrs": "lease-to-own",
             "CDL A, wants 32% of gross": "asks more than 30% of gross",
             "W2 legal driver, 5 years exp": "W2",
-            "Driver with his wife as a passenger": "wants a passenger",
+            "Driver with a friend as a passenger": "wants a passenger",
             "Comes with a small dog, 6 yrs exp": "wants a pet on the truck",
             "Wants $1800/week fixed": "asks fixed pay",
             "Driver in SAP step 3, 4 yrs experience": "SAP not completed",

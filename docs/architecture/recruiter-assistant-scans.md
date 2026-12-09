@@ -43,6 +43,9 @@ stay in the rules text on the settings page: this repository is public.
   lease-to-own is dropped before the model. The percentage limit is a company
   driver's: an O/O or lease post's percentage is its share of gross ("88%
   gross") and is left to the model and the owner's rules.
+- **A passenger is a no, except the driver's wife or husband** (the owner, 9
+  December 2026, after Safety): the prefilter keeps a post whose passenger is
+  a spouse ("wife", "husband", "spouse", "xotini").
 - **A Clearinghouse "prohibited" status is an open SAP** (9 December 2026: it
   was asked about as "not in your rules"): "PROHIBITED STATUS", "Clearinghouse
   … prohibited" drop the post before the model as "SAP not completed".

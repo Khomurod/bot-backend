@@ -29,6 +29,14 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(prefilter.reasons_to_drop("Company driver 35% gross, 5 yrs exp OTR"), ["asks more than 30% of gross"])
 
 
+class SpouseTest(unittest.TestCase):
+    def test_a_passenger_is_a_no_unless_it_is_the_drivers_wife_or_husband(self):
+        self.assertEqual(prefilter.reasons_to_drop("Company driver 5 yrs exp 80 cpm, wants a passenger"), ["wants a passenger"])
+        for text in ("Company driver 5 yrs 80 cpm, passenger is his wife", "Company driver 5 yrs 80 cpm OTR, rider: husband",
+                     "Haydovchi 5 yil, passenger xotini bilan, 80 cpm"):
+            self.assertEqual(prefilter.reasons_to_drop(text), [], text)
+
+
 class FakeReader:
     def __init__(self, found=(), fail=False):
         self.found, self.fail = list(found), fail
