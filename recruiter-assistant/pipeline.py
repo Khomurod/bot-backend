@@ -336,7 +336,8 @@ class Pipeline:
             self.log(f"[RA] chat {chat_id} postponed: {answer['problem']}")
             return
         decision = await phones.attach(decision, reader=self.reader, settings=self.settings,
-                                       recruiter_id=theirs.sender_id, username=theirs.sender_username)
+                                       recruiter_id=theirs.sender_id, username=theirs.sender_username,
+                                       new_texts=[m.text for m in new if not m.from_owner])
         decision = await courtesy.mind_bro(decision, self.reader, chat_id)
         await self._record(source, chat_id, info, [m.id for m in new], "decided", {**decision, **extra}, answer, cost)
         await self._advance(chat_id, newest.id)

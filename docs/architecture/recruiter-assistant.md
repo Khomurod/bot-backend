@@ -474,12 +474,16 @@ driver's card in hiring and add the number".
 - The model says only "this is the phone of driver X" (`driver_phone` in the
   chat answer). Code does the rest (`recruiter-assistant/phones.py`):
   - the number must be a US number and is written "(313) 555-0142";
+  - only a phone in the recruiter's NEW messages counts (9 December 2026: one
+    phone was proposed again with every later message of the chat);
   - the card is the owner's own post in the HIRING chat set on the page, in
     the card shape, whose "3rd party's referral" link points to this
-    recruiter, with no phone yet; several such cards are told apart by the
-    driver's name;
-  - none, or still several, or no HIRING chat set: the owner is asked instead,
-    with the number.
+    recruiter, and whose name is the driver's name from the message (the
+    newest such card); never a card without the name (the same day the phone
+    went to another driver's card, the only one left without a phone);
+  - that card has a phone already: nothing is done and nothing is asked;
+  - no name, no card with it, or no HIRING chat set: the owner is asked
+    instead, with the number.
 - It is an action like any other: in Auto it is done by itself when the
   decision is sure enough, otherwise it waits for ✅; the notice says
   "add the phone ... to the HIRING card #id (NAME)". The hub accepts it only
