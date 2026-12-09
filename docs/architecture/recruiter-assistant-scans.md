@@ -126,7 +126,7 @@ stay in the rules text on the settings page: this repository is public.
 - `python recruiter-assistant/replay.py CASES.json` replays every case through
   the real code (prefilter, scan, chat, outbox) with the recorded model answer,
   and prints pass / fail / model only. Kinds: prefilter, scan, chat, opener,
-  and reply (an approved reply or a holding "checking" against the chat as it
+  and reply (an approved reply against the chat as it
   is when the worker sends it).
 - **No merge while any case fails.** Cases marked `model_only` check the
   model itself; they wait for a runner where the model key is (the server).

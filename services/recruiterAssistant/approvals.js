@@ -22,7 +22,7 @@ const { noticeFor, withStatus } = require('../../lib/recruiterAssistant/messages
 const { isOwner } = require('./ownerControl');
 const learning = require('./learning');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
-const { remindAndStall } = require('./waiting');
+const { remindWaiting } = require('./waiting');
 
 const CALLBACK_PATTERN = /^rasd:(\d{1,18}):([yn])$/;
 const MAX_CLAIM = 3;
@@ -71,8 +71,8 @@ async function press({ data, telegramUserId, chatType, messageId }) {
  */
 async function claimForWorker({ telegram } = {}) {
   const settings = await settingsStore.getSettings();
-  // Migration 0126: a reminder at 15 minutes, and in Auto a holding "checking" at 30 (before they expire).
-  await remindAndStall({ telegram, settings });
+  // Migration 0126: a reminder at 15 minutes (nothing is ever sent by itself because a draft waits).
+  await remindWaiting({ telegram, settings });
   for (const event of await approvalsStore.expireOld(settings.approvalMinutes)) await tellOutcome(telegram, event);
   for (const event of await approvalsStore.failAbandoned()) await tellOutcome(telegram, event);
   // Pause and Off stop it at once: nothing approved is handed out (it expires).

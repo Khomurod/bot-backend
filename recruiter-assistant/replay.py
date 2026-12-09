@@ -16,7 +16,7 @@ Kinds:
            "expect": {"action": "...", "messages_have": ["..."], "messages_lack": ["..."], "prompt_has": ["..."]}}
 - "opener": {"post": msg, "group": int, "author_chat": [msg], "expect": {"sent": bool, "why_has": "..."}}
 - "reply": {"history": [msg], "answers": [id], "messages": ["..."], "expect": {"outcome": "sent" | "stale"}}
-  (an approved reply, or a holding "checking", given the chat as it is when the worker sends it)
+  (an approved reply, given the chat as it is when the worker sends it)
 A msg is {"id", "text", "owner", "sender_id", "sender", "reply_to", "forwarded", "forwarded_from", "media"}.
 """
 import asyncio
