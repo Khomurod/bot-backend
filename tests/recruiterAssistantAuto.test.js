@@ -33,6 +33,7 @@ stub('database/recruiterAssistant/events.js', {
   },
   markOwnerNotified: async () => {},
   findRecentOpener: async () => null,
+  recentOpenersTo: async () => [],
   askedRecently: async () => false,
 });
 stub('database/recruiterAssistant/approvals.js', {

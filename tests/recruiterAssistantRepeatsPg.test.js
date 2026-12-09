@@ -66,3 +66,18 @@ test('a "Needs you" told about a chat in the last 15 minutes is seen; a scan pic
   await h.query("UPDATE recruiter_assistant_events SET owner_notified_at = NOW() - INTERVAL '16 minutes'");
   assert.equal(await events.askedRecently('501', second.id, 15), false);
 });
+
+test('the openings to an author in the last days, newest first; a folded one and another author are not', { skip: skipWithoutPg() }, async (t) => {
+  const { h, events } = await setup(t);
+  assert.deepEqual(await events.recentOpenersTo('601', 7), []);
+  const { event: first } = await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 40, author_id: '601' } }));
+  await events.recordEvent(event({ action: 'silent' }));
+  await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 41, author_id: '602', driver_key: 'ROE JANE' } }));
+  const { event: second } = await events.recordEvent(event({ draft: { messages: ['Hello'], message_id: 42, author_id: '601', driver_key: 'DOE SAM' } }));
+  await h.query("UPDATE recruiter_assistant_events SET created_at = created_at - INTERVAL '1 minute' WHERE id = $1", [first.id]);
+  const found = await events.recentOpenersTo('601', 7);
+  assert.deepEqual(found.map((e) => [e.id, e.messageId, e.driverKey]), [[second.id, 42, 'DOE SAM'], [first.id, 40, null]]);
+  await h.query("UPDATE recruiter_assistant_events SET created_at = NOW() - INTERVAL '8 days' WHERE id = $1", [first.id]);
+  assert.deepEqual((await events.recentOpenersTo('601', 7)).map((e) => e.id), [second.id]);
+  assert.deepEqual(await events.recentOpenersTo(null, 7), []);
+});

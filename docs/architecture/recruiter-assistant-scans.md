@@ -20,10 +20,27 @@ stay in the rules text on the settings page: this repository is public.
 
 ## Judging a post (`recruiter-assistant/decisions.py`, `scanning.py`, `prompts.py`)
 
-- **The message a post replies to is read with it.** The worker fetches the
-  replied messages that are not in the batch (`scanning.replied_ids`, at most
-  20, by id) and puts each inside its post as `<replied_to>`. If they cannot be
-  read, the posts are still judged, without them.
+- **A post's author's own earlier message is read with it.** The worker fetches
+  the replied messages that are not in the batch (`scanning.replied_ids`, at
+  most 20, by id) and puts each inside its post as `<replied_to>`, **only when
+  the same person wrote both**. If they cannot be read, the posts are still
+  judged, without them.
+- **A comment is never an offer** (8 December 2026: a "dm" under another
+  recruiter's driver post was read together with that post, picked, and its
+  commenter was written to). A post of fewer than five words
+  (`prefilter.is_comment`: "dm", "+", "pm me") never reaches the model; the
+  scan's summary counts it as "a comment, not a driver post". Another person's
+  message is never put inside a post, and the model is told that the opening
+  goes to the post's author, so a post that only answers another message is no
+  pick.
+- **CDL held less than the minimum** (8 December 2026: "3 years exp actual /
+  with CDL 5 months" was opened): "CDL 5 months", "CDL-A: 1 year", "18 months
+  with CDL" below the minimum experience drop the post before the model,
+  "CDL held less than 2 years". Experience without the CDL does not count.
+- **Experience that makes the driver older than the limit** (8 December 2026:
+  "43 years" of experience under an age limit of 60): with no age stated,
+  experience plus 18 (the youngest age that holds a CDL) above the limit drops
+  the post before the model, "older than 60 (43 years of experience)".
 - **`red_flags`:** for every pick the model lists each stop or red flag the
   owner's rules name that it sees in the post or the message it replies to;
   a wish the rules leave to a talk is not one (the owner, 8 December 2026: a
@@ -50,6 +67,14 @@ stay in the rules text on the settings page: this repository is public.
   there is one, the pick is recorded as `silent` with `repeat_of` and the reason
   "Already offered: the same driver as post #… in …": nothing is sent and the
   owner is not told. A pick folded that way never counts as the first.
+- **A recruiter written to in the last 7 days** (8 December 2026: a driver
+  turned down for too little CDL time was reposted ten minutes later with
+  other words and no name, and opened again): the hub reads the openings to
+  that author from the week (`recentOpenersTo`). The same driver by name is
+  folded as above. When the drivers cannot be told apart by name (either post
+  names nobody), the opening is offered **held**: "already written to on …
+  about post #…: same driver?", so it waits for the owner's ✅ in every mode.
+  Openings that all name other drivers go as usual.
 - **Right before an opening goes out** (`outbox.py`, 8 December 2026: two
   drafts for one post, recorded before the check above existed, were both
   approved and both sent), the worker reads the group post and the owner's
@@ -70,5 +95,5 @@ stay in the rules text on the settings page: this repository is public.
 
 ## Tests
 
-`recruiter-assistant/test_scan_rules.py`, `recruiter-assistant/test_opener_once.py`, `tests/recruiterAssistantRepeats.test.js`,
+`recruiter-assistant/test_scan_rules.py`, `recruiter-assistant/test_scan_comments.py`, `recruiter-assistant/test_opener_once.py`, `tests/recruiterAssistantRepeats.test.js`,
 `tests/recruiterAssistantRepeatsPg.test.js`.

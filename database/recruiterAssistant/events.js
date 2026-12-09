@@ -139,6 +139,31 @@ async function findRecentOpener({ authorId = null, postKey = null, driverKey = n
   return r ? { id: String(r.id), chatTitle: r.chat_title, messageId: r.message_id ? Number(r.message_id) : null } : null;
 }
 
+/**
+ * The openings offered to this post author in the last `days`, newest first
+ * (lib/recruiterAssistant/repeats.js → authorVerdict). A folded repeat is not one.
+ */
+async function recentOpenersTo(authorId, days = 7) {
+  if (!authorId) return [];
+  const { rows } = await query(
+    `SELECT id, chat_title, created_at, draft->>'message_id' AS message_id, draft->>'driver_key' AS driver_key
+       FROM recruiter_assistant_events
+      WHERE created_at > NOW() - make_interval(days => $2::int)
+        AND source IN ('scan', 'catch_up') AND action IN ('reply', 'ask_owner')
+        AND draft ? 'message_id' AND draft->>'author_id' = $1
+      ORDER BY created_at DESC, id DESC
+      LIMIT 10`,
+    [String(authorId), Math.max(1, Math.min(30, Number(days) || 7))],
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    chatTitle: r.chat_title,
+    createdAt: r.created_at,
+    messageId: r.message_id ? Number(r.message_id) : null,
+    driverKey: r.driver_key || null,
+  }));
+}
+
 /** Whether the owner was told a "Needs you" about this chat in the last `minutes` (another event than `exceptId`). */
 async function askedRecently(chatId, exceptId, minutes = 15) {
   const { rows } = await query(
@@ -179,6 +204,7 @@ async function spentToday(timezone) {
 module.exports = {
   recordEvent,
   findRecentOpener,
+  recentOpenersTo,
   askedRecently,
   markOwnerNotified,
   listRecent,

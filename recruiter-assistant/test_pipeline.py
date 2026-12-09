@@ -216,7 +216,7 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         await self.make(brain=brain)
         self.hub.cursor_store[str(SCAN)] = 10
         await self.p.load()
-        self.reader.chats[SCAN] = [msg(10, SCAN), msg(12, SCAN, "Company driver, 80 cpm")]
+        self.reader.chats[SCAN] = [msg(10, SCAN), msg(12, SCAN, "Company driver, 80 cpm, OTR dry van")]
         await self.p.scan_group(SCAN)
         self.assertEqual([e for e in self.hub.events if e["action"] == "reply"], [])
         summary = [e for e in self.hub.events if e["action"] == "silent"][0]

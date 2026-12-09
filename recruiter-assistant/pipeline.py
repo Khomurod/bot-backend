@@ -358,7 +358,7 @@ class Pipeline:
         dropped = Counter()
         kept = []
         for post in candidates:
-            reasons = prefilter.reasons_to_drop(
+            reasons = [prefilter.COMMENT] if prefilter.is_comment(post.text) else prefilter.reasons_to_drop(
                 post.text, max_cpm=s.get("maxCpm") or 85, min_years=s.get("minExperienceYears") or 2,
                 max_age=s.get("maxDriverAge") or 60, max_percent=s.get("maxPercentPay") or 0)
             if reasons:

@@ -64,8 +64,11 @@ You are shown new posts from a recruiter group. Pick the posts that offer a driv
 THE OWNER'S HIRING RULES (the next block).
 
 How to judge a post:
-- A post may come with the message it replies to (<replied_to>, often the same recruiter's earlier
-  message about the same driver): read the two together, as one offer.
+- Pick a post only when its author offers a driver in it: the opening messages go to the post's
+  author. A post that only answers or comments on another message (for example "dm", "+",
+  "interested", "pm me") is never a pick.
+- A post may come with its author's own earlier message that it replies to (<replied_to>, often
+  about the same driver): read the two together, as one offer by that author.
 - Do not pick a post that goes against a rule.
 - "red_flags": every stop or red flag the owner's rules name that you see in the post or in the
   message it replies to (for example a bad record the recruiter admits). Only what the rules call a
@@ -193,9 +196,15 @@ MAX_REPLIED_TEXT = 1500
 
 
 def _post(p, replied):
-    """One post; with the message it replies to inside it, when that was read (scanning.py)."""
+    """One post; with its author's own message it replies to inside it, when that was read (scanning.py).
+
+    Another person's message is left out (8 December 2026: a "dm" under another recruiter's post
+    was read together with that post as one offer, and its commenter was written to).
+    """
     head = f'<post id="{p.id}" author="{_quote(p.sender_name or "unknown")}"'
     earlier = replied.get(p.reply_to) if p.reply_to else None
+    if earlier is not None and (earlier.sender_id is None or earlier.sender_id != p.sender_id):
+        earlier = None
     if earlier is None:
         return f"{head}>{_quote(p.text)}</post>"
     body = earlier.text or ""
