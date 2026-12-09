@@ -9,7 +9,11 @@ out is built HERE from those fields, after checking each one in code:
 - every message is in that chat and is a photo, video or file (at most 10);
 - the name is letters only, the years and the CPM are numbers inside the
   owner's limits (under the minimum experience or above the CPM ceiling is
-  refused in words, never posted);
+  refused in words, never posted). Years or CPM not known (0) leave their line
+  out: the owner's direct command posts with what is known (9 December 2026),
+  and the minimum experience stops a post only when the years ARE known;
+- the driver's birth year, read from the CDL, is checked against the age
+  limit and goes nowhere else (never into the post, the record or a log);
 - the caption is the owner's fixed template; the only link in it is the
   "3rd party's referral" link to the recruiter's own Telegram profile, built
   from the resolved account, never from model text;
@@ -21,6 +25,7 @@ Telegram cannot mix photos and files in one album, so they become two posts
 """
 import html
 import re
+from datetime import datetime, timezone
 
 MAX_ITEMS = 10
 NAME = re.compile(r"^[A-Za-z][A-Za-z' -]{0,39}$")
@@ -42,9 +47,11 @@ def _kind(media_label):
 
 def _years(value, min_years):
     try:
-        years = round(float(value), 1)
+        years = round(float(value or 0), 1)
     except (TypeError, ValueError):
         raise Refused("the years of experience are not a number") from None
+    if years == 0:
+        return None
     if not 0 < years <= 60:
         raise Refused("the years of experience do not look right")
     if years < float(min_years or 0):
@@ -54,14 +61,26 @@ def _years(value, min_years):
 
 def _cpm(value, max_cpm):
     try:
-        cpm = int(value)
+        cpm = int(value or 0)
     except (TypeError, ValueError):
         raise Refused("the CPM is not a whole number") from None
-    if cpm <= 0:
-        raise Refused("the CPM is missing")
+    if cpm == 0:
+        return None
+    if cpm < 0:
+        raise Refused("the CPM does not look right")
     if cpm > int(max_cpm or 85):
         raise Refused(f"{cpm} CPM is above the ceiling of {int(max_cpm or 85)}")
     return cpm
+
+
+def _age_ok(birth_year, max_age, year):
+    """Refused only when the CDL's birth year makes the driver surely older than the limit (0 = not read)."""
+    try:
+        born = int(birth_year or 0)
+    except (TypeError, ValueError):
+        return
+    if born and max_age and year - born - 1 > int(max_age):
+        raise Refused(f"the driver is over our age limit of {int(max_age)}")
 
 
 def _name(value, what):
@@ -79,22 +98,30 @@ def profile_link(person):
     return f"tg://user?id={int(person['id'])}"
 
 
+def _head(cpm):
+    return f"Company driver - {cpm} CPM" if cpm else "Company driver"
+
+
+def _experience(years):
+    return f"{years:g} yrs of exp\n" if years else ""
+
+
 def caption_html(driver, cpm, years, link):
-    """The owner's HIRING caption, as Telegram HTML."""
+    """The owner's HIRING caption, as Telegram HTML; a line that is not known is left out."""
     return (
-        f"Company driver - {cpm} CPM\n\n"
+        f"{_head(cpm)}\n\n"
         f"{html.escape(driver)}\n"
-        f"{years:g} yrs of exp\n\n"
+        f"{_experience(years)}\n"
         f'<a href="{html.escape(link, quote=True)}">3rd party\'s referral</a>'
     )
 
 
 def caption_text(driver, cpm, years):
     """The same caption as plain text: what a reader sees, used to find it again after a timeout."""
-    return f"Company driver - {cpm} CPM\n\n{driver}\n{years:g} yrs of exp\n\n3rd party's referral"
+    return f"{_head(cpm)}\n\n{driver}\n{_experience(years)}\n3rd party's referral"
 
 
-def build(plan, *, messages, person, source, destination, settings):
+def build(plan, *, messages, person, source, destination, settings, year=None):
     """A proposed HIRING post → the post to show the owner, or Refused.
 
     plan: the model's fields. messages: the source chat's messages with the
@@ -119,6 +146,7 @@ def build(plan, *, messages, person, source, destination, settings):
     driver = f"{_name(plan.get('last_name'), 'last name')} {_name(plan.get('first_name'), 'first name')}"
     years = _years(plan.get("years_of_experience"), settings.get("minExperienceYears"))
     cpm = _cpm(plan.get("cpm"), settings.get("maxCpm"))
+    _age_ok(plan.get("birth_year"), settings.get("maxDriverAge"), year or datetime.now(timezone.utc).year)
     tag = " ".join(str(settings.get("hiringTagText") or "").split())
     return {
         "to": int(destination["id"]),

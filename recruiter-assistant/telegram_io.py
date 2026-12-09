@@ -198,6 +198,15 @@ class TelegramReader:
             raise ValueError("not a person")
         return {"id": entity.id, "name": utils.get_display_name(entity), "username": entity.username or ""}
 
+    async def photo(self, chat_id, message_id, max_bytes=1_500_000):
+        """A photo at full size, in memory only (never written to disk), for the owner's command to read
+        a CDL (tasks.py); None when the message is not a photo or it is too big."""
+        found = await self.client.get_messages(int(chat_id), ids=int(message_id))
+        if found is None or _media_label(found) != "photo":
+            return None
+        data = await self.client.download_media(found, file=bytes)
+        return data if data and len(data) <= max_bytes else None
+
     async def thumbnail(self, chat_id, message_id, max_bytes=150_000):
         """A small picture of a photo or file, in memory only (never written to disk); None when it has none."""
         found = await self.client.get_messages(int(chat_id), ids=int(message_id))

@@ -6,8 +6,8 @@ decisions, the day's spend and the recent conversation. The model answers in
 the owner's language and, when the owner asked for a change, proposes ONE
 change from a closed list. The hub checks it again and applies it only after
 the owner's ✅; nothing here changes anything by itself. A command to act in
-Telegram (phase 1: post a driver to HIRING) is handed to tasks.py, which
-plans it and shows the owner a preview with ✅.
+Telegram (post a driver to HIRING, or write to a recruiter) is handed to
+tasks.py, which plans it and shows the owner a preview with ✅.
 
 No Telethon and no Anthropic here: the brain and the hub are handed in.
 """
@@ -54,7 +54,9 @@ owner's Telegram chats with third-party truck-driver recruiters, decides what th
 (in mode "ask") sends a draft only after the owner presses ✅; in mode "auto" it sends by itself what it is
 at least autoMinConfidence percent sure of and asks ✅ for the rest. The owner now writes to YOU directly.
 
-Answer briefly, in the owner's language (usually Russian), in plain words, no long dashes.
+Answer in 1 to 3 short lines, in plain words, no long dashes. Use the owner's alphabet: when the owner
+writes in Latin letters (English, or Russian or Uzbek written in Latin letters), answer in English; when
+in Cyrillic, answer in Russian.
 
 You can:
 1. Answer questions about the assistant from STATE (settings, folders, recent decisions, spend, the recent
@@ -80,12 +82,12 @@ You can:
 3. A standing order that sends or forwards somewhere new (for example "after Safety approves a driver,
    forward the driver's card to the dispatch manager, Telegram 123456789") needs BOTH: the standing order
    in "rules_append" and that person added to "contacts" in the same change.
-4. A command to post a driver to the HIRING group now ("take the CDL from the chat with Ali and send it to
-   hiring"): put the request in "telegram_task", restated in English with every detail the owner gave
-   (and, when the owner answers your earlier question, the whole request again with the answer). Your
-   "reply" is then not shown. Anything else to do right now in Telegram (write to a recruiter now): say
-   you cannot do that from this chat yet; offer a standing order or a settings change if one would help.
-   "telegram_task" is empty for everything else.
+4. A command to act in Telegram now: post a driver to the HIRING group ("take the CDL from the chat with
+   Ali and send it to hiring", "post what we already have"), or write to a recruiter ("ask him the rest",
+   "tell Ali we can't promise a lane"): put the request in "telegram_task", restated in English with every
+   detail the owner gave (and, when the owner answers your earlier question, the whole request again with
+   the answer). Your "reply" is then not shown. A missing fact is never a reason to refuse such a command:
+   the planner posts with what is known. "telegram_task" is empty for everything else.
 5. Teaching: the owner saves a lesson by writing /learn at the start or the end of a message (the
    program keeps it word for word; STATE.lessons lists them, newest last); /learn alone lists them and
    /forget N removes one. Lessons are not your changes to make. When the owner tells you about a
