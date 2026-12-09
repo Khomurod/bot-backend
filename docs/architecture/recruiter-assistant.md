@@ -267,6 +267,13 @@ sent only after the owner's ✅ on it.
   (default 120), or approved but not picked up within that time (the worker
   was off), expires. A claim a stopped worker left for 15 minutes comes back as
   `failed`, never as sendable: it is unknown whether it went out.
+- **Reminded, then a holding reply** (migration 0126, the owner 9 December
+  2026; `lib/` and `services/recruiterAssistant/waiting.js`): after 15 minutes
+  without an answer the owner is reminded once, as a reply to the notice. In
+  mode Auto, a reply in a conversation still waiting at 30 minutes (or at
+  `approval_minutes`, if shorter) expires and the recruiter gets "checking":
+  a new decision, made once, sent only if the recruiter's message is still the
+  newest. An opening to a post's author is never stalled.
 - **One last look before sending** (`recruiter-assistant/outbox.py`): a reply
   is sent only if the chat's newest message is still the recruiter's message it
   answers; if the owner answered meanwhile, or the recruiter wrote again, it is
