@@ -15,6 +15,8 @@ Kinds:
 - "chat": {"history": [msg], "owner_says_bro": bool, "model": {...},
            "expect": {"action": "...", "messages_have": ["..."], "messages_lack": ["..."], "prompt_has": ["..."]}}
 - "opener": {"post": msg, "group": int, "author_chat": [msg], "expect": {"sent": bool, "why_has": "..."}}
+- "reply": {"history": [msg], "answers": [id], "messages": ["..."], "expect": {"outcome": "sent" | "stale"}}
+  (an approved reply, or a holding "checking", given the chat as it is when the worker sends it)
 A msg is {"id", "text", "owner", "sender_id", "sender", "reply_to", "forwarded", "forwarded_from", "media"}.
 """
 import asyncio
@@ -195,6 +197,28 @@ async def run_opener(case):
     return problems
 
 
+async def run_reply(case):
+    history = [_msg(m, CHAT) for m in case.get("history", [])]
+    results, sent = [], []
+
+    class NothingSent:  # the outbox is replayed; nothing reaches Telegram
+        async def reply(self, chat_id, messages, reply_to=None):
+            sent.append(messages)
+            return [1]
+
+    class OneHub:
+        async def approved(self):
+            return [{"id": "1", "action": "reply", "chatId": str(CHAT), "messageIds": [str(i) for i in case.get("answers", [])],
+                     "draft": {"messages": case.get("messages") or ["checking"]}}]
+
+        async def result(self, event_id, outcome, error=None, sent_ids=None):
+            results.append(outcome)
+
+    await Outbox(Reader({CHAT: history}), NothingSent(), OneHub(), log=lambda *_: None, clock=lambda: NOW).run_once()
+    want = case.get("expect", {}).get("outcome")
+    return [] if results and results[0] == want else [f"outcome {results[:1]} (sent {sent})"]
+
+
 def run_prefilter(case):
     s = case.get("settings") or {}
     reasons = [prefilter.COMMENT] if prefilter.is_comment(case["text"]) else prefilter.reasons_to_drop(
@@ -207,7 +231,7 @@ def run_prefilter(case):
     return problems
 
 
-RUNNERS = {"scan": run_scan, "chat": run_chat, "opener": run_opener}
+RUNNERS = {"scan": run_scan, "chat": run_chat, "opener": run_opener, "reply": run_reply}
 
 
 def replay(cases):

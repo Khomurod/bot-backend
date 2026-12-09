@@ -32,15 +32,16 @@ async function waiting(h, events, over = {}, minutesAgo = 20, ownerMessageId = 3
   return event.id;
 }
 
-test('a draft waiting 15 minutes is reminded once; a newer one, one without a notice and an answered one are not', { skip: skipWithoutPg() }, async (t) => {
+test('a draft waiting 15 minutes is reminded once; a newer one, one waiting over an hour, one without a notice and an answered one are not', { skip: skipWithoutPg() }, async (t) => {
   const { h, events, approvals } = await setup(t);
   const old = await waiting(h, events);
   await waiting(h, events, {}, 5);
+  await waiting(h, events, {}, 90);
   await waiting(h, events, {}, 20, null);
   const answered = await waiting(h, events);
   await h.query("UPDATE recruiter_assistant_events SET status = 'approved' WHERE id = $1", [answered]);
-  assert.deepEqual((await approvals.dueForReminder(15)).map((e) => e.id), [old]);
-  assert.deepEqual(await approvals.dueForReminder(15), [], 'once');
+  assert.deepEqual((await approvals.dueForReminder(15, 60)).map((e) => e.id), [old]);
+  assert.deepEqual(await approvals.dueForReminder(15, 60), [], 'once');
 });
 
 test('only a reply in a conversation waiting 30 minutes expires for "checking"', { skip: skipWithoutPg() }, async (t) => {

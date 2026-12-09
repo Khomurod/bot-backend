@@ -269,7 +269,9 @@ sent only after the owner's ✅ on it.
   `failed`, never as sendable: it is unknown whether it went out.
 - **Reminded, then a holding reply** (migration 0126, the owner 9 December
   2026; `lib/` and `services/recruiterAssistant/waiting.js`): after 15 minutes
-  without an answer the owner is reminded once, as a reply to the notice. In
+  without an answer the owner is reminded once, as a reply to the notice,
+  saying how long it has waited (a draft over an hour old is not reminded, so
+  a deploy does not remind every old draft at once). In
   mode Auto, a reply in a conversation still waiting at 30 minutes (or at
   `approval_minutes`, if shorter) expires and the recruiter gets "checking":
   a new decision, made once, sent only if the recruiter's message is still the

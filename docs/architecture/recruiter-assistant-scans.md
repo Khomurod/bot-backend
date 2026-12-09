@@ -43,6 +43,9 @@ stay in the rules text on the settings page: this repository is public.
   lease-to-own is dropped before the model. The percentage limit is a company
   driver's: an O/O or lease post's percentage is its share of gross ("88%
   gross") and is left to the model and the owner's rules.
+- **A Clearinghouse "prohibited" status is an open SAP** (9 December 2026: it
+  was asked about as "not in your rules"): "PROHIBITED STATUS", "Clearinghouse
+  … prohibited" drop the post before the model as "SAP not completed".
 - **CDL held less than the minimum** (8 December 2026: "3 years exp actual /
   with CDL 5 months" was opened): "CDL 5 months", "CDL-A: 1 year", "18 months
   with CDL" below the minimum experience drop the post before the model,
@@ -114,7 +117,9 @@ stay in the rules text on the settings page: this repository is public.
   this repository. The public tests use made-up ones.
 - `python recruiter-assistant/replay.py CASES.json` replays every case through
   the real code (prefilter, scan, chat, outbox) with the recorded model answer,
-  and prints pass / fail / model only.
+  and prints pass / fail / model only. Kinds: prefilter, scan, chat, opener,
+  and reply (an approved reply or a holding "checking" against the chat as it
+  is when the worker sends it).
 - **No merge while any case fails.** Cases marked `model_only` check the
   model itself; they wait for a runner where the model key is (the server).
 
