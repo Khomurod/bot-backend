@@ -16,6 +16,10 @@ vi.mock("../../api", () => ({
   setCelebrationVideoPaused: vi.fn(),
   deleteCelebrationVideo: vi.fn(),
   uploadCelebrationVideo: vi.fn(),
+  // The Samsara events card has its own tests (grossRace/SafetyScreensCard.test.jsx).
+  getSafetyScreenSettings: vi.fn(() => Promise.resolve({ ready: false })),
+  saveSafetyScreenSettings: vi.fn(),
+  createSafetyScreenLink: vi.fn(),
 }));
 
 const on = {
@@ -120,4 +124,11 @@ test("the dispatchers' board has its own command, for its climb chime, in a prof
   expect(chromeDispatch).toMatch(/ --user-data-dir="C:\\WenzeBoardDispatch" /);
   expect(chromeDispatch.endsWith(" https://hub.example.com/dispatch")).toBe(true);
   expect(chrome).not.toMatch(/WenzeBoardDispatch/);
+});
+
+test("with a screen link, both Windows commands open the boards with it, so they show Samsara events", () => {
+  const { chrome, chromeDispatch, edge } = boardCommands("https://hub.example.com", "K".repeat(32));
+  expect(chrome.endsWith(` https://hub.example.com/dispatchteam?screen=${"K".repeat(32)}`)).toBe(true);
+  expect(edge.endsWith(` https://hub.example.com/dispatchteam?screen=${"K".repeat(32)}`)).toBe(true);
+  expect(chromeDispatch.endsWith(` https://hub.example.com/dispatch?screen=${"K".repeat(32)}`)).toBe(true);
 });

@@ -84,7 +84,7 @@ async function httpJson(server, method, pathname, headers = {}) {
   return { status: res.status, json };
 }
 
-test('GET /api/health, HEAD; the removed dispatch APIs; the race displays; the retired /dispatch/* pages; admin SPA', async () => {
+test('GET /api/health, HEAD; the removed dispatch APIs; the race displays; the retired /dispatch/* pages; the Samsara example; admin SPA', async () => {
   const shared = { dbOk: true };
   const dbMock = {
     async ping() {
@@ -245,6 +245,19 @@ test('GET /api/health, HEAD; the removed dispatch APIs; the race displays; the r
     const dispatchPage = await httpText(server, 'GET', '/dispatch/loads');
     assert.equal(dispatchPage.status, 410);
     assert.match(dispatchPage.text, /removed/i);
+
+    // The one exception: the example of a Samsara event on the dispatchers'
+    // board (December 2026) is the shell, not the 410. Only that exact path.
+    const example = await httpText(server, 'GET', '/dispatch/examplesam');
+    assert.equal(example.status, 200);
+    assert.match(example.text, /fixture|html/i);
+    for (const near of ['/dispatch/examplesam/x', '/dispatch/example']) {
+      assert.equal((await httpText(server, 'GET', near)).status, 410, near);
+    }
+
+    // The screens' Samsara events are NOT public like the race: no key, a 404.
+    const safety = await httpText(server, 'GET', '/api/gross-race/safety');
+    assert.equal(safety.status, 404);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     if (wroteAdminFixture) {

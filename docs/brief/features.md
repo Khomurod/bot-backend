@@ -484,17 +484,17 @@ card for seven seconds — at most one a minute, never over the celebration —
 and `/dispatch`'s own **Test sound** shows that card.
 Today's birthdays follow the Telegram post on both boards — an employee with
 the card that went to the employee group, a driver with their name and truck —
-fifteen seconds each, once per screen, after the celebration and before a
-climb card.
-**Settings → Gross Grand Prix** shows that video and pauses,
-replaces or deletes it (pausing stands down the video only, never the car),
-and gives the Windows shortcut commands that open the boards full screen with
-sound allowed. A screen reloads itself within about a minute
-of an admin-panel deploy; on the office screens use the browser's own full
-screen (F11, or that shortcut's kiosk mode), because a reload ends the page's.
-A screen whose code never starts (a reload that met a deploy half-way) reloads
-again after 1, 2, 4… at most 10 minutes, so a kiosk does not stay blank; and
-`/dispatchteam/` with a trailing slash is the same board. Public, like
-`/recruiters`. **The server reads Datatruck with the app's own token and holds
-the week in memory; the page never sees a token.** See
+fifteen seconds each, once per screen, after the celebration and before a climb
+card. [Samsara safety events](../architecture/gross-race-safety-events.md) show
+only on a screen opened with the secret link. **Settings → Gross Grand Prix**
+shows that video and pauses, replaces or deletes it (pausing stands down the
+video only, never the car), sets those events, and gives the Windows shortcut
+commands that open the boards full screen with sound allowed. A screen reloads
+itself within about a minute of an admin-panel deploy; on the office screens
+use the browser's own full screen (F11, or that shortcut's kiosk mode), because
+a reload ends the page's. A screen whose code never starts (a reload that met a
+deploy half-way) reloads again after 1, 2, 4… at most 10 minutes, so a kiosk
+does not stay blank; and `/dispatchteam/` with a trailing slash is the same
+board. Public, like `/recruiters`. **The server reads Datatruck with the app's
+own token and holds the week in memory; the page never sees a token.** See
 [`docs/architecture/gross-race.md`](../architecture/gross-race.md).

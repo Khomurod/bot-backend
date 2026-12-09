@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { getGrossRace } from "../../api/grossRace";
 import useVisibleInterval from "../../utils/useVisibleInterval";
 import useFullscreen from "./useFullscreen";
@@ -23,6 +23,9 @@ import RankUpOverlay from "./rankUp/RankUpOverlay";
 import useRankUp from "./rankUp/useRankUp";
 import BirthdayOverlay from "./birthday/BirthdayOverlay";
 import useBirthdays from "./birthday/useBirthdays";
+import useSafetyEvents from "./safety/useSafetyEvents";
+import { screenKeyFrom } from "./safety/safetyQueue";
+import SafetyExampleNote from "./safety/SafetyExampleNote";
 import "./grossRace.css";
 import "./dispatchersBoard.css";
 
@@ -59,6 +62,14 @@ import "./dispatchersBoard.css";
  * each, once per tab (birthday/). The 4 PM celebration, the video, the sound
  * test and a climb card go first; a climb waits while a birthday is on.
  *
+ * A Samsara safety event (safety/; the owner, 9 December 2026) takes the
+ * screen for about half a minute: a map flies to the place, then the road
+ * clip beside the driver, the truck and the facts. Only on a screen opened
+ * with the secret link (`?screen=…`): the board itself is public. It waits for
+ * the celebration, the video, the sound test, a birthday or a climb card on
+ * screen; a birthday and a climb wait for it. `example` is /dispatch/examplesam,
+ * which replays the newest event for a signed-in administrator.
+ *
  * Every answer also names the build of this page the server hands out; a
  * screen running an older one reloads itself (pageVersion.js), so a code
  * update reaches the office screens without anyone touching them.
@@ -72,8 +83,11 @@ const NO_BANNER = { current: null, shown: null };
 // The build this screen is running: the chunk Vite put this module in.
 const OWN_CHUNK = chunkOf(import.meta.url);
 const reloadPage = () => window.location.reload();
+// Leaflet and the show's code load only when an event is first shown.
+const SafetyOverlay = lazy(() => import("./safety/SafetyOverlay"));
+const screenKeyHere = () => (typeof window === "undefined" ? null : screenKeyFrom(window.location.search));
 
-export default function GrossRacePage({ view, ownChunk = OWN_CHUNK, reload = reloadPage }) {
+export default function GrossRacePage({ view, ownChunk = OWN_CHUNK, reload = reloadPage, example = false }) {
   const [data, setData] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [events, setEvents] = useState([]);
@@ -99,13 +113,23 @@ export default function GrossRacePage({ view, ownChunk = OWN_CHUNK, reload = rel
   const withVideo = view === "teams";
   const sound = useSoundTest({ race: data && data.race, celebration, setCelebration, enabled: withVideo });
   const video = useCelebrationVideo({ enabled: withVideo, available: Boolean(data && data.video), celebration, testing: sound.active });
+  const [screenKey] = useState(screenKeyHere);
+  // A safety event waits for the celebration, its video, the sound test, and a birthday or climb already on screen.
+  const safety = useSafetyEvents({
+    screenKey: example ? null : screenKey,
+    example,
+    isBusy: () => celebrating.current || sound.active.current || video.active.current
+      || birthday.active.current || rankUp.showing.current,
+  });
   // Birthdays wait for anything else that holds the screen; a climb waits for a birthday.
   const birthday = useBirthdays({
-    isBusy: () => celebrating.current || sound.active.current || video.active.current || rankUp.showing.current,
+    isBusy: () => celebrating.current || sound.active.current || video.active.current || rankUp.showing.current
+      || safety.active.current,
   });
-  // A climb: never over the celebration, the video, the sound test or a birthday, which hold the screen.
+  // A climb: never over the celebration, the video, the sound test, a birthday or a safety event.
   const rankUp = useRankUp({
-    isBusy: () => celebrating.current || sound.active.current || video.active.current || birthday.active.current,
+    isBusy: () => celebrating.current || sound.active.current || video.active.current || birthday.active.current
+      || safety.active.current,
     probeOnLoad: !withVideo,
   });
   const { offer: offerRankUp, clear: clearRankUp } = rankUp;
@@ -202,6 +226,9 @@ export default function GrossRacePage({ view, ownChunk = OWN_CHUNK, reload = rel
   const endRankUp = rankUp.tick;
   useEffect(() => { endRankUp(now); }, [now, endRankUp]);
 
+  const safetyTick = safety.tick;
+  useEffect(() => { safetyTick(now); }, [now, safetyTick]);
+
   const nextBirthday = birthday.tick;
   const birthdays = data && data.birthdays;
   useEffect(() => { nextBirthday(birthdays, now); }, [now, birthdays, nextBirthday]);
@@ -214,14 +241,15 @@ export default function GrossRacePage({ view, ownChunk = OWN_CHUNK, reload = rel
     const due = shouldReload({
       own: ownChunk, served: data.page, confirmations: otherBuild.current && otherBuild.current.name === data.page ? otherBuild.current.count : 0,
       now, tz,
-      celebrating: celebrating.current || sound.active.current || video.active.current || rankUp.showing.current || birthday.active.current,
+      celebrating: celebrating.current || sound.active.current || video.active.current || rankUp.showing.current
+        || birthday.active.current || safety.active.current,
       lastReloadAt: lastReloadAt(storage),
     });
     if (!due) return;
     reloading.current = true;
     markReload(storage, now);
     reload();
-  }, [data, now, ownChunk, reload, sound.active, video.active, rankUp.showing, birthday.active]);
+  }, [data, now, ownChunk, reload, sound.active, video.active, rankUp.showing, birthday.active, safety.active]);
 
   return (
     <div className={`gross-race gross-race--${view}`}>
@@ -246,6 +274,13 @@ export default function GrossRacePage({ view, ownChunk = OWN_CHUNK, reload = rel
       {birthday.current && !celebration && !video.stage && !sound.test && (
         <BirthdayOverlay key={birthday.current.key} birthday={birthday.current} />
       )}
+      {safety.show && !celebration && !video.stage && !sound.test && (
+        <Suspense fallback={null}>
+          <SafetyOverlay key={safety.show.plan.until} show={safety.show} example={example}
+            videoStatus={safety.example && safety.example.videoStatus} />
+        </Suspense>
+      )}
+      {example && safety.example && safety.example.status !== "ready" && <SafetyExampleNote state={safety.example} />}
       {celebration && <CelebrationOverlay winner={celebration.winner} view={view} onCar={sound.noteCar} />}
       {video.stage && <CelebrationVideo playing={video.stage === "playing"} onDone={video.done} />}
       {sound.test && sound.test.stage === "video" && (

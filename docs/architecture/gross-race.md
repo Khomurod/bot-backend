@@ -133,6 +133,10 @@ signed in. Therefore:
   name from their chat's title and the truck number on their profile). Never a
   Telegram account, a date of birth or a phone number; the card route answers
   404 for anything not on the boards today. See "Birthdays on the boards".
+- **Samsara safety events are NOT part of the public board** (December 2026):
+  a driver's video, name and place go only to a screen opened with the secret
+  screen link, through their own routes, which answer 404 to anybody else.
+  See [`gross-race-safety-events.md`](gross-race-safety-events.md).
 - **A failed read reaches the screen as a fixed phrase** — "Datatruck rejected
   the token", "Datatruck rate limit reached, retrying", "Datatruck error (HTTP
   n)", "No connection to Datatruck" — never as the error itself, and the log
@@ -262,8 +266,8 @@ fifteen seconds each.
   `sessionStorage`, so the board's own reload after a deploy does not repeat
   them; a screen opened later that day shows them once.
 - **Priorities**: the 4 PM celebration, the video and the sound test go first
-  — a birthday waits until they are over; a climb card waits for a birthday
-  (the climb stays in the feed). No self-reload while a birthday is on.
+  — a birthday waits until they are over, and for a Samsara event on screen; a
+  climb card waits for a birthday or an event (the climb stays in the feed). No self-reload while a birthday is on.
 
 ## The screens update themselves
 
@@ -323,6 +327,10 @@ pick it up without anyone reloading them.
 ([`retired-dispatch-center.md`](retired-dispatch-center.md)). Since October 2026
 the bare path serves the shell and the dispatchers' race; **`/dispatch/*` still
 answers 410**, so a held deep link into the old page never reaches the shell.
+The one exception is **`/dispatch/examplesam`** (December 2026), the example of
+a Samsara event on the dispatchers' board for a signed-in full admin, which
+`server/api.js` serves before that 410
+([`gross-race-safety-events.md`](gross-race-safety-events.md)).
 `admin/src/App.jsx` maps both paths from `window.location.pathname` before any
 sign-in check, the way it maps `/recruiters`. A trailing slash is ignored
 there: `/dispatchteam/` is the teams' board (it used to open the admin shell —
@@ -344,6 +352,7 @@ the owner, 2 November 2026), while `/dispatch/` still meets the server's 410.
 | `admin/src/pages/grossRace/celebration/` | the 4 PM celebration: when and whom (pure), the three.js scene, the overlay, the car and its credits |
 | `admin/src/pages/grossRace/rankUp/` | a racer moves up: which climb (pure), the chime, the card, and its timing (`useRankUp.js`) |
 | `admin/src/pages/grossRace/birthday/` | birthdays: whose next, once per tab (pure), the overlay, its timing (`useBirthdays.js`) |
+| `admin/src/pages/grossRace/safety/`, `services/grossRace/safety*.js`, `screenKey.js` | Samsara safety events on the screens: [`gross-race-safety-events.md`](gross-race-safety-events.md) |
 
 ## Tests
 

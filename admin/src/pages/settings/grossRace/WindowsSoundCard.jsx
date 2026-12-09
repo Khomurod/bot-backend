@@ -21,11 +21,13 @@ import React, { useState } from "react";
 
 const CHROME = `"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk --autoplay-policy=no-user-gesture-required`;
 
-export function boardCommands(origin) {
-  const board = `${origin}/dispatchteam`;
+export function boardCommands(origin, screenKey = null) {
+  // With the screen link, the board also shows Samsara events (SafetyScreensCard.jsx).
+  const link = screenKey ? `?screen=${encodeURIComponent(screenKey)}` : "";
+  const board = `${origin}/dispatchteam${link}`;
   return {
     chrome: `${CHROME} --user-data-dir="C:\\WenzeBoard" ${board}`,
-    chromeDispatch: `${CHROME} --user-data-dir="C:\\WenzeBoardDispatch" ${origin}/dispatch`,
+    chromeDispatch: `${CHROME} --user-data-dir="C:\\WenzeBoardDispatch" ${origin}/dispatch${link}`,
     edge: `"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --kiosk --edge-kiosk-type=fullscreen --autoplay-policy=no-user-gesture-required --user-data-dir="C:\\WenzeBoardEdge" ${board}`,
   };
 }
@@ -52,8 +54,8 @@ function Command({ label, text }) {
   );
 }
 
-export default function WindowsSoundCard({ origin = window.location.origin }) {
-  const commands = boardCommands(origin);
+export default function WindowsSoundCard({ origin = window.location.origin, screenKey = null }) {
+  const commands = boardCommands(origin, screenKey);
   return (
     <div className="ios-glass" style={{ padding: 20 }}>
       <h3 style={{ marginTop: 0 }}>Always with sound: set up the office computer (Windows)</h3>

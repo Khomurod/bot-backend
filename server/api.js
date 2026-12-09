@@ -213,6 +213,12 @@ app.use(createGrossRaceRoutes({
   racePageVersion: createRacePageVersion({ assetsDir: path.join(adminBuildDir, 'assets') }),
   authMiddleware: legacyAuthMiddleware, // replacing the celebration video only
 }));
+// Samsara safety events on those screens: NOT public. Only a screen opened with
+// the secret link, or a signed-in full admin (the example page, the settings).
+// docs/architecture/gross-race-safety-events.md.
+const { createGrossRaceSafetyRoutes } = require('./routes/grossRaceSafetyRoutes');
+const { createSafetyFeed } = require('../services/grossRace/safetyFeed');
+app.use(createGrossRaceSafetyRoutes({ feed: createSafetyFeed(), authMiddleware: legacyAuthMiddleware }));
 
 // Teaching Wenze what it may tell a candidate. Mounted beside the recruiters
 // rather than under settings: it is operational content a recruiting manager
@@ -262,6 +268,12 @@ app.use(createMessageManagerRoutes({ authMiddleware: legacyAuthMiddleware, bot }
 app.use(createEmployeeBirthdayRoutes({ db, config, authMiddleware: legacyAuthMiddleware, bot }));
 app.use('/api/company-employees', createCompanyEmployeesRouter({ authMiddleware: legacyAuthMiddleware }));
 
+// The example of a Samsara event on the race screens (the owner, 9 December
+// 2026): the one page under `/dispatch/` that is not the retired Dispatch
+// Center, so it is served BEFORE `/dispatch/*` meets its 410 below. The page
+// asks a signed-in full admin's data; it holds nothing itself.
+app.get('/dispatch/examplesam', (req, res) => sendAdminSpa(res));
+
 // ─── Removed features: their old page URLs answer 410 Gone ───
 // Mounted immediately before the SPA catch-all so a surviving route always
 // wins, and so /trailers, /questions, /answers and /qbq stop resolving to the
@@ -278,7 +290,7 @@ app.use(createRetiredRoutes());
 // shell.
 // Asset URLs are absolute (/admin/assets/… via Vite's `base`), so the same
 // index.html works under either prefix.
-app.get(['/admin', '/admin/*', '/recruiters', '/recruiters/*', '/dispatch', '/dispatchteam'], (req, res) => {
+function sendAdminSpa(res) {
   if (!fs.existsSync(adminSpaIndexPath)) {
     return res.status(503).type('text/plain').send(
       'Admin UI build is missing (admin/build/index.html). '
@@ -286,8 +298,9 @@ app.get(['/admin', '/admin/*', '/recruiters', '/recruiters/*', '/dispatch', '/di
       + 'In production the Dockerfile builds it (npm run build --prefix admin).',
     );
   }
-  res.sendFile(adminSpaIndexPath);
-});
+  return res.sendFile(adminSpaIndexPath);
+}
+app.get(['/admin', '/admin/*', '/recruiters', '/recruiters/*', '/dispatch', '/dispatchteam'], (req, res) => sendAdminSpa(res));
 
 // ─── Terminal error handler ───
 // MUST be last: Express only reaches an error handler mounted after every route.
