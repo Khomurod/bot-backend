@@ -23,6 +23,7 @@ const approvals = require('../../services/recruiterAssistant/approvals');
 const conversation = require('../../services/recruiterAssistant/conversation');
 const learning = require('../../services/recruiterAssistant/learning');
 const digest = require('../../services/recruiterAssistant/digest');
+const safetySettings = require('../../database/safetyApprovals/settings');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
@@ -86,10 +87,14 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
   router.get('/settings', async (req, res) => {
     try {
       const s = await settingsStore.getSettings();
-      const [spent, lessonsText, opened] = await Promise.all([
+      const [spent, lessonsText, opened, safety] = await Promise.all([
         eventsStore.spentToday(s.timezone), learning.lessonsForWorker(), openedChats.activeChatIds().catch(() => []),
+        safetySettings.getSafetyApprovalSettings().catch(() => null),
       ]);
-      return res.json(workerView(s, spent, worker.refreshRequested(), lessonsText, opened));
+      // Migration 0127: only the Safety people ticked in Safety Approvals count as Safety's answer
+      // (safety_relay.py); null when the list cannot be read, and then a relay waits for the owner's ✅.
+      const safetyUserIds = safety && Array.isArray(safety.safetyUserIds) ? safety.safetyUserIds : null;
+      return res.json({ ...workerView(s, spent, worker.refreshRequested(), lessonsText, opened), safetyUserIds });
     } catch (err) {
       return fail(res, err, 'settings');
     }

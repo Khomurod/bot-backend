@@ -23,7 +23,10 @@ FRHT"). Migration 0127 keeps the new state; no new setting.
 ## Safety's answer to the recruiter (`recruiter-assistant/safety_relay.py`)
 
 - A new message in the HIRING chat set on the page, replying to a card the owner posted (or to the
-  owner's tag under it), from a person (never a bot, never an empty album item): `#Approved` sends
+  owner's tag under it), from one of the **Safety people ticked in Safety Approvals** (the hub hands
+  their ids to the worker with its settings; dispatch or another recruiter under a card is not
+  Safety; never a bot, never an empty album item). When that list cannot be read or is empty, a
+  relay waits for the owner's ✅ and never goes by itself. `#Approved` sends
   "gtg by safety bro", `#NotApproved` "sorry bro, declined by safety". Fixed words, no model, never
   the reason or anything from the MVR, PSP or Clearinghouse. "bro" only where the owner says it
   himself in that chat (courtesy.py), so never to a woman or someone unknown.

@@ -13,8 +13,8 @@ HIRING, CHAT = -100555, 501
 CARD = "Company driver - 80 CPM\n\nDOE JOHN\n6 yrs of exp\n\n3rd party's referral"
 
 
-def h(i, text="", owner=False, reply_to=None, user="safety_x", minutes=0, links=()):
-    return ChatMessage(id=i, chat_id=HIRING, text=text, from_owner=owner, sender_id=None if owner else 700,
+def h(i, text="", owner=False, reply_to=None, user="safety_x", minutes=0, links=(), sender=700):
+    return ChatMessage(id=i, chat_id=HIRING, text=text, from_owner=owner, sender_id=None if owner else sender,
                        sender_username="" if owner else user, reply_to=reply_to, date=NOW + timedelta(minutes=minutes),
                        links=links)
 
@@ -76,8 +76,9 @@ class Brain:
 
 
 class Pipe:
-    def __init__(self, reader, hub, brain=None, cursor=10, watched=(CHAT,)):
+    def __init__(self, reader, hub, brain=None, cursor=10, watched=(CHAT,), safety=("700",)):
         self.reader, self.hub, self.brain = reader, hub, brain or Brain(["can you send his old cdl?"])
+        self.settings = {"safetyUserIds": list(safety)} if safety is not None else {}
         self.cursors = {str(HIRING): cursor} if cursor else {}
         self.finisher = type("F", (), {"presend": Presend()})()
         self.records, self.spent, self.watched = [], [], set(watched)
@@ -121,8 +122,9 @@ RECORDED = {"chatId": str(CHAT), "messageIds": ["7", "8"]}
 CHAT_HISTORY = [c(7, "", minutes=-120), c(9, "any news on john?", minutes=-30)]
 
 
-async def run(hiring, *, source=RECORDED, chat=CHAT_HISTORY, bro=False, names=(), brain=None, cursor=10, watched=(CHAT,)):
-    pipe = Pipe(Reader(hiring, chat, bro, names), Hub(source), brain, cursor, watched)
+async def run(hiring, *, source=RECORDED, chat=CHAT_HISTORY, bro=False, names=(), brain=None, cursor=10, watched=(CHAT,),
+              safety=("700",)):
+    pipe = Pipe(Reader(hiring, chat, bro, names), Hub(source), brain, cursor, watched, safety)
     await safety_relay.SafetyRelay(pipe).run_once()
     return pipe
 
@@ -171,6 +173,17 @@ class SafetyRelayTest(unittest.IsolatedAsyncioTestCase):
         pipe = await run(hiring)
         self.assertEqual(pipe.records, [])
         self.assertEqual(pipe.cursors[str(HIRING)], 15)
+
+    async def test_only_the_safety_people_count_and_without_their_list_nothing_goes_by_itself(self):
+        hiring = [h(10, CARD, owner=True), h(11, "is he in IL?", reply_to=10, user="dispatch_x", sender=800, minutes=1),
+                  h(12, "#approved", reply_to=10, user="other_x", sender=801, minutes=1)]
+        pipe = await run(hiring)
+        self.assertEqual(pipe.records, [], "dispatch and another recruiter are not Safety")
+        self.assertEqual(pipe.brain.calls, 0)
+        approved = [h(10, CARD, owner=True), h(12, "#Approved", reply_to=10, minutes=1)]
+        for safety in (None, ()):
+            pipe = await run(approved, safety=safety)
+            self.assertEqual(pipe.records[0]["decision"]["held_by"], [safety_relay.NO_SAFETY_LIST])
 
     async def test_never_when_the_owner_already_wrote_in_the_chat_after_safety(self):
         chat = CHAT_HISTORY + [c(10, "gtg bro", owner=True, minutes=5)]

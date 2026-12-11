@@ -3,7 +3,9 @@
 The owner, 11 December 2026: Safety answers under the owner's HIRING post (#Approved, #NotApproved
 or a question such as "need old cdl, and consent clh"), and the recruiter waited until the owner
 passed it on by hand. Now a new answer in the HIRING chat, replying to a card the owner posted (or
-to the owner's tag under it), goes to the recruiter's chat:
+to the owner's tag under it), goes to the recruiter's chat. Only the Safety people ticked in Safety
+Approvals count (the hub's `safetyUserIds`); dispatch or another recruiter writing under a card is
+not Safety. When that list cannot be read, a relay waits for the owner's ✅ and never goes by itself.
 
 - #Approved → "gtg by safety bro"; #NotApproved → "sorry bro, declined by safety". Fixed words,
   no model, and never the reason or anything from the MVR, PSP or Clearinghouse. "bro" only in a
@@ -37,6 +39,7 @@ DECLINED = ("sorry bro, declined by safety", "sorry, declined by safety")
 OWNER_ONLY = re.compile(r"\bdrug|\bdt\b|\bstart|\borientation|\bhotel|\bschedul", re.IGNORECASE)
 PROFILE = re.compile(r"^(?:https?://)?t\.me/([A-Za-z0-9_]{4,32})/?$", re.IGNORECASE)
 NOT_SURE = "not sure this is the chat where the driver was offered: check it first"
+NO_SAFETY_LIST = "the Safety people list could not be read: is this Safety? check it first"
 JOB = """You write for the HR manager of a US trucking company, in his own Telegram account, to a
 third-party recruiter who offered a driver. The company's Safety team looked at the driver and asked
 for something. Write the ask to the recruiter in one or two short messages, casual, the way the
@@ -130,7 +133,8 @@ class SafetyRelay:
         if m.from_owner or not m.reply_to or str(m.sender_username or "").lower().endswith("bot"):
             return False
         kind = verdict(m.text)
-        if kind is None:
+        safety = self._safety_ids()
+        if kind is None or (safety is not None and m.sender_id not in safety):
             return False
         card = await self._card(hiring, m, by_id)
         if card is None:
@@ -159,6 +163,8 @@ class SafetyRelay:
         decision, answer, cost = await self._decision(kind, m, chat_id, recent, about, driver)
         if not sure:
             decision["held_by"] = list(decision.get("held_by") or []) + [NOT_SURE]
+        if safety is None:
+            decision["held_by"] = list(decision.get("held_by") or []) + [NO_SAFETY_LIST]
         if reply_to:
             decision["reply_to"] = reply_to
         decision = privacy.scrub_decision(decision)
@@ -218,6 +224,13 @@ class SafetyRelay:
         hits = await p.reader.search(chat_id, last, 5) if len(last) >= 3 else []
         mine = [x for x in hits if not x.from_owner]
         return chat_id, (mine[0].id if mine else None), bool(mine)
+
+    def _safety_ids(self):
+        """The Safety people's Telegram ids, or None when the hub could not say (then nothing goes by itself)."""
+        raw = self.p.settings.get("safetyUserIds")
+        if not isinstance(raw, list) or not raw:
+            return None
+        return {int(i) for i in raw if str(i).isdigit()}
 
     @staticmethod
     def _quote(m):
