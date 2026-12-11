@@ -257,7 +257,7 @@ class Pipeline:
             "action": (decision or {}).get("action"),
             "draft": {k: v for k, v in (decision or {}).items()
                       if k in ("messages", "actions", "message_id", "author_id", "held_by", "confidence", "tiers", "trial",
-                               "driver", "post_key", "always_tell")
+                               "driver", "post_key", "always_tell", "reply_type", "relay", "reply_to")
                       and v} or None,
             "reason": (decision or {}).get("reason"),
             "model": (answer or {}).get("model"),

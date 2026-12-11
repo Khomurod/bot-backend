@@ -270,7 +270,8 @@ sent only after the owner's ✅ on it.
 - **Waiting drafts, one live draft per chat, and what HIRING already has**
   (9 December 2026): [recruiter-assistant-drafts.md](recruiter-assistant-drafts.md). Pictures the model
   sees, HIRING posts from the chat, Safety's answers, the pre-send check (11 December 2026):
-  [recruiter-assistant-chat.md](recruiter-assistant-chat.md).
+  [recruiter-assistant-chat.md](recruiter-assistant-chat.md); trust by reply type, Safety's answers
+  relayed, learning at once, the weekly digest: [recruiter-assistant-trust.md](recruiter-assistant-trust.md).
 - **One last look before sending** (`recruiter-assistant/outbox.py`): a reply
   is sent only if the chat's newest message is still the recruiter's message it
   answers; if the owner answered meanwhile, or the recruiter wrote again, it is

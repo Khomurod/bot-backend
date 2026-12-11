@@ -87,9 +87,13 @@ def mine_pairs(chat_id, messages, exclude, now):
     return pairs
 
 
+# Uzbek is written with o' / o‘ / oʻ / o` alike ("to'g'ri", "to‘g‘ri", "togri"): the marks inside a word go.
+UZ_MARKS = re.compile(r"(?<=\w)['‘’ʻʼ`](?=\w)")
+
+
 def tokens(text):
     found = set()
-    for word in WORD.findall(str(text or "").lower()):
+    for word in WORD.findall(UZ_MARKS.sub("", str(text or "").lower())):
         if len(word) >= 2 and word not in STOP:
             found.add(word)
     return found

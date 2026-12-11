@@ -15,6 +15,7 @@
 const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const { statusText } = require('../../lib/recruiterAssistant/messages');
+const trustStore = require('../../database/recruiterAssistant/trust');
 const workerService = require('./worker');
 
 const CALLBACK_PATTERN = /^rast:(?:[prs]|m[saou])$/;
@@ -41,7 +42,8 @@ function isOwner(settings, telegramUserId, chatType) {
 
 async function card(settings, worker = workerService) {
   const spent = settings.tableMissing ? 0 : await eventsStore.spentToday(settings.timezone);
-  return { text: statusText(settings, worker.workerStatus(), spent), replyMarkup: keyboard(settings) };
+  const streaks = settings.tableMissing ? null : await trustStore.streaks().catch(() => null);
+  return { text: statusText(settings, worker.workerStatus(), spent, streaks), replyMarkup: keyboard(settings) };
 }
 
 /** `/recruiter`: the status card for the owner, null for anyone else. */

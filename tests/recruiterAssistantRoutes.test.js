@@ -208,8 +208,8 @@ test('learning: the worker reads the lessons with its settings, keeps past answe
     const s = await call('GET', '/internal/settings', null, asWorker);
     assert.match(s.body.lessonsText, /#1 \(\d{4}-\d\d-\d\d\): never call a recruiter bro/);
     assert.match(s.body.lessonsText, /Draft: hi bro/);
-    assert.deepEqual((await call('POST', '/internal/examples', { pairs: [pair, pair] }, asWorker)).body, { added: 1 });
-    assert.deepEqual((await call('POST', '/internal/examples', { pairs: [pair] }, asWorker)).body, { added: 0 });
+    assert.deepEqual((await call('POST', '/internal/examples', { pairs: [pair, pair] }, asWorker)).body, { added: 1, corrections: 0 });
+    assert.deepEqual((await call('POST', '/internal/examples', { pairs: [pair] }, asWorker)).body, { added: 0, corrections: 0 });
     assert.equal((await call('POST', '/internal/examples', { pairs: 'all' }, asWorker)).status, 400);
     assert.equal((await call('GET', '/internal/examples')).status, 404, 'only the running worker');
     const got = await call('GET', '/internal/examples', null, asWorker);

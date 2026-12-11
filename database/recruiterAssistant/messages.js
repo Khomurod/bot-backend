@@ -127,6 +127,16 @@ async function stuck(minutes = 10) {
   return rows.map(shape);
 }
 
+/** A proposal the assistant makes without being asked (the weekly digest, migration 0127), in the bot. */
+async function proposeUnasked(text, proposal) {
+  const { rows } = await query(
+    `INSERT INTO recruiter_assistant_messages (channel, role, text, proposal, proposal_status)
+     VALUES ('bot', 'assistant', $1, $2::jsonb, 'proposed') RETURNING *`,
+    [String(text).slice(0, 8000), JSON.stringify(proposal)],
+  );
+  return shape(rows[0]);
+}
+
 async function setBotMessageId(id, botMessageId) {
   await query('UPDATE recruiter_assistant_messages SET bot_message_id = $2 WHERE id = $1', [id, botMessageId]);
 }
@@ -174,6 +184,7 @@ async function markProposalFailed(id) {
 }
 
 module.exports = {
+  proposeUnasked,
   addOwnerMessage,
   claimPending,
   answer,
