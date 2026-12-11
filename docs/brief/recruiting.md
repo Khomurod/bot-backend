@@ -248,11 +248,14 @@ driver's documents into a HIRING preview for the owner's ✅; it knows Safety's
 answer for each posted driver; religion, origin and race never count; a second
 model call checks every message before it can go out. Simple replies ("checking", "got you",
 the price question) go by itself at 80% (70% after five ✅ in a row); Safety's
-#Approved / #NotApproved goes back to the recruiter by itself; the owner's
+#Approved / #NotApproved goes back to the recruiter by itself (their private
+chat, or the one group where they offered the driver; when it cannot tell which
+driver, it waits for ✅); the owner's
 answers are learned within minutes, his corrections are shown to the model,
 and a weekly digest proposes rules for his ✅. It
-skips a post that asks for a driver, keeps owner-operator and lease offers (not
-lease-to-own), asks the owner first before opening a recruiter he already talks
+skips a post that asks for a driver, keeps owner-operator offers and team lease
+(never a solo lease or lease-to-own: in a chat, such a reply waits for the
+owner's ✅), asks the owner first before opening a recruiter he already talks
 to, and says "bro" only where the owner does; real cases are replayed before
 every change. Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant

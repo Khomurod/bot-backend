@@ -5,7 +5,9 @@ before. 11 December 2026: a draft said "safety still checking him" a minute afte
 #NotApproved. Before a conversation is decided, the HIRING chat set on the page is searched for
 the owner's cards whose "3rd party's referral" points to this recruiter (phones.py), and its
 recent messages are read for the answers under each card (#Approved, #NotApproved, or a question).
-One read serves every chat for a few minutes.
+One read serves every chat for a few minutes, and a new message in HIRING (Safety's answer, the
+owner's new card) drops it at once (forget(), called by the worker: 11 December 2026, the decline
+came a minute before the draft and the draft still said "checking").
 """
 import time
 
@@ -49,6 +51,10 @@ class HiringCards:
     def __init__(self, reader, clock=time.monotonic):
         self.reader = reader
         self.clock = clock
+        self.cached = (None, 0.0, [], {})
+
+    def forget(self):
+        """HIRING changed: the next read asks Telegram again."""
         self.cached = (None, 0.0, [], {})
 
     async def read(self, hiring_id):

@@ -33,10 +33,18 @@ FRHT"). Migration 0127 keeps the new state; no new setting.
 - A question (old CDL, accident report, Clearinghouse consent, phone): the model (Sonnet, effort
   low) writes the ask; the usual certainty rules apply. A drug test or a start date is the owner's:
   he is told, nothing is drafted.
-- The chat: the app's own record of where it built the post (hub `GET /hiring-source`, by the card it
-  put in HIRING); otherwise the card's "3rd party's referral" profile, if that person's private chat is
-  watched and the driver's last name is in it. Not sure: the draft waits for ✅. No chat: the owner
-  is told. It replies to the recruiter's message about the driver, so it is clear which one.
+- The chat (`relay_source.py`): the app's own record of where it built the post (hub
+  `GET /hiring-source`, by the card it put in HIRING); otherwise the card's "3rd party's referral"
+  person: their private chat when it is watched, or else the watched groups where they wrote in the
+  48 hours before the card was posted (read with `messages_from`, that person's messages only).
+  Exactly one such group is the chat; none or several, and the owner is told why (also when the
+  profile on the card no longer exists). It replies to the recruiter's message about the driver, so
+  it is clear which one.
+- Sure (may go by itself) when the person typed the driver's last name there, or when, in those 48
+  hours, they sent exactly one batch of papers there (an album, or photos and files less than ~10
+  minutes apart) and no other card of theirs was posted from 48 hours before this card until Safety
+  answered; it then replies to the batch's first photo. Anything else waits for ✅ (11 December 2026:
+  a recruiter who sends several drivers a day stays on ✅; one who sent one album is sure).
 - Once per answer (its event key); never when the owner already wrote in that chat after Safety
   answered (also checked again just before sending); the pre-send check reads it. The HIRING chat's
   cursor starts at its newest message, so older answers are never relayed. Read when a HIRING message
@@ -90,7 +98,8 @@ FRHT"). Migration 0127 keeps the new state; no new setting.
 
 ## Tests
 
-`recruiter-assistant/test_safety_relay.py`, `recruiter-assistant/test_learning_now.py`,
+`recruiter-assistant/test_safety_relay.py`, `recruiter-assistant/test_relay_source.py`,
+`recruiter-assistant/test_chat_finish.py`, `recruiter-assistant/test_learning_now.py`,
 `recruiter-assistant/test_live_replay.py`, `tests/recruiterAssistantTrust.test.js`,
 `tests/recruiterAssistantTrustPg.test.js`, `tests/recruiterAssistantReplay.test.js`,
 `tests/recruiterAssistantReplayPg.test.js`.

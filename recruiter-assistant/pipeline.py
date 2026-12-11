@@ -175,6 +175,13 @@ class Pipeline:
         except (TypeError, ValueError):
             return set()
 
+    def note_hiring(self, chat_id):
+        """True for a message in the HIRING chat; what the chats know of HIRING is then read again."""
+        if chat_id not in self.hiring_ids():
+            return False
+        self.hiring_cards.forget()
+        return True
+
     def allowed_ids(self):
         """Every chat it may write to: what it reads, the owner's contacts, and the HIRING chat."""
         return self.read_ids() | self.contact_ids() | self.hiring_ids()

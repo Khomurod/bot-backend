@@ -7,10 +7,13 @@ In order (each step is its own module; this only strings them together, so pipel
 3. "bro" only where the owner says it (courtesy.py);
 4. a bare yes/no to a negative question is never acted on (ambiguity.py);
 5. dates of birth, licence numbers and addresses out of the reason (privacy.py);
-6. the pre-send check reads every outgoing message (presend.py);
-7. a HIRING post the model proposed from the recruiter's documents becomes a preview for the
+6. a lease driver without a team waits for the owner's ✅ (the owner, 11 December 2026: lease only for
+   team drivers, never lease-to-own); this reads the chat itself, never the rules text;
+7. the pre-send check reads every outgoing message (presend.py);
+8. a HIRING post the model proposed from the recruiter's documents becomes a preview for the
    owner's ✅ (hiring_post.py), once per driver.
 """
+import re
 import time
 
 import ambiguity
@@ -18,12 +21,34 @@ import courtesy
 import hiring
 import hiring_post
 import phones
+import prefilter
 import presend
 import privacy
 import prompts
 
 DOCS_HELD = "documents for a HIRING post: your ✅ first"
+LEASE_HELD = "lease is for team drivers only: your call"
+# A team driver, said near "driver" or "lease"; "morning team" or "hi team" in a chat is a greeting.
+TEAM_DRIVERS = re.compile(r"\bteams?\b(?:\W+\w+){0,3}?\W+(?:drivers?|lease)\b|\b(?:drivers?|lease)\b(?:\W+\w+){0,3}?\W+teams?\b",
+                          re.IGNORECASE)
+GREETING = re.compile(r"\b(?:hi|hello|hey|morning|evening|afternoon|dear|salom|assalom\w*(?:\s+alay?kum)?)\W+team\b",
+                      re.IGNORECASE)
 PROPOSED_FOR = 24 * 3600
+
+
+def lease_offer(history):
+    """True when the recruiter's words in the chat offer a lease driver with no team, or lease-to-own.
+
+    10 December 2026: "$700 works bro, if qualified" was about to go by itself for a lease-to-rent solo
+    driver; the lease was only in the recruiter's post the owner had forwarded into the chat. So the
+    recruiter's own messages and every forward count, over the whole history the model read.
+    """
+    words = " ".join(str(m.text or "") for m in history if not m.from_owner or m.forwarded)
+    if prefilter.LEASE_TO_OWN.search(words):
+        return True
+    # "solo" anywhere wins over a team: a hold costs one ✅, a solo lease sent by itself costs a deal.
+    solo = bool(prefilter.SOLO.search(words))
+    return bool(prefilter.LEASE.search(words)) and (solo or not TEAM_DRIVERS.search(GREETING.sub(" ", words)))
 
 
 def _key(name):
@@ -65,6 +90,7 @@ class ChatFinish:
         decision = self._docs(decision, posts, chat_id, theirs)
         decision = await courtesy.mind_bro(decision, self.p.reader, chat_id)
         decision = ambiguity.check(decision, history, new)
+        decision = self._lease(decision, history)
         plan = decision.pop("hiring_post", None)
         decision = privacy.scrub_decision(decision)
         lines = "\n".join(prompts._line(m) for m in history[-15:])
@@ -81,6 +107,13 @@ class ChatFinish:
         lines = prompts._line(post)
         return await self.presend.check(match, to=f"the author of post #{post.id} in {info.get('title') or 'the group'}",
                                         chat_lines=lines, note="an opening message; the post is forwarded with it")
+
+    @staticmethod
+    def _lease(decision, history):
+        """Anything that would go out to a lease driver's recruiter waits for the owner's ✅."""
+        if not (decision.get("messages") or decision.get("actions")) or not lease_offer(history):
+            return decision
+        return {**decision, "held_by": list(decision.get("held_by") or []) + [LEASE_HELD]}
 
     def _docs(self, decision, posts, chat_id, theirs):
         docs = decision.pop("hiring_docs", None)

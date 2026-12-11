@@ -13,9 +13,11 @@ not Safety. When that list cannot be read, a relay waits for the owner's ✅ and
 - A question (old CDL, accident report, Clearinghouse consent, phone): the model writes the ask to
   the recruiter, and the usual certainty rules apply. A drug test or a start date stays the owner's:
   he is told, nothing is drafted.
-- The chat: first the app's own record of where it built the post (hub /hiring-source), otherwise
-  the card's "3rd party's referral" profile, if that person's private chat is one it reads and the
-  driver's name is in it. Not sure: the draft waits for the owner's ✅; no chat at all: he is told.
+- The chat (relay_source.py): first the app's own record of where it built the post (hub
+  /hiring-source), otherwise the card's "3rd party's referral" person: their private chat, or the one
+  watched group they wrote in before the post. Sure when they named the driver there, or sent exactly
+  one batch of papers and no other card of theirs was posted. Not sure: the draft waits for the
+  owner's ✅; no chat at all: he is told why.
 - Once per answer (its event key), never when the owner already wrote in that chat after Safety
   answered, and the pre-send check reads it like every other message. The HIRING chat's cursor
   starts at its newest message, so answers from before are never relayed.
@@ -30,6 +32,7 @@ import phones
 import pricing
 import privacy
 import prompts
+import relay_source
 
 MODEL = "claude-sonnet-5-5"
 HISTORY = 200
@@ -37,7 +40,6 @@ HOPS = 4
 APPROVED = ("gtg by safety bro", "gtg by safety")
 DECLINED = ("sorry bro, declined by safety", "sorry, declined by safety")
 OWNER_ONLY = re.compile(r"\bdrug|\bdt\b|\bstart|\borientation|\bhotel|\bschedul", re.IGNORECASE)
-PROFILE = re.compile(r"^(?:https?://)?t\.me/([A-Za-z0-9_]{4,32})/?$", re.IGNORECASE)
 NOT_SURE = "not sure this is the chat where the driver was offered: check it first"
 NO_SAFETY_LIST = "the Safety people list could not be read: is this Safety? check it first"
 JOB = """You write for the HR manager of a US trucking company, in his own Telegram account, to a
@@ -68,14 +70,6 @@ def verdict(text):
     return "question" if str(text or "").strip() else None
 
 
-def profile_username(card):
-    for link in getattr(card, "links", ()) or ():
-        found = PROFILE.match(str(link).strip())
-        if found:
-            return found.group(1)
-    return ""
-
-
 class SafetyRelay:
     def __init__(self, pipeline, sink=None, ignore_owner=False):
         """`sink` and `ignore_owner` are for a replay (live_replay.py): the decision is handed to `sink`
@@ -84,6 +78,7 @@ class SafetyRelay:
         self.lock = asyncio.Lock()
         self.sink = sink
         self.ignore_owner = ignore_owner
+        self.source = relay_source.Source(pipeline)
 
     async def _emit(self, *args, **kwargs):
         return await (self.sink or self.p._record)(*args, **kwargs)
@@ -150,11 +145,12 @@ class SafetyRelay:
         driver = phones.card_name(card.text) or "the driver"
         key = f"safety:{hiring}:{m.id}"
         about = f"Safety on {driver} (HIRING #{m.id})"
-        chat_id, reply_to, sure = await self._source(hiring, card, driver)
+        chat_id, reply_to, sure, why = await self.source.find(hiring, card, driver, answered_at=m.date)
         if chat_id is None:
             info = {"title": "HIRING"}
             decision = {"action": "ask_owner", "messages": [], "actions": [], "held_by": [],
-                        "reason": f"{about}: {self._said(kind, m)}. I could not find the recruiter's chat: please tell them."}
+                        "reason": f"{about}: {self._said(kind, m)}. I could not find the recruiter's chat ({why}): "
+                                  "please tell them."}
             await self._emit("chat", hiring, info, [], "decided", decision, key=key)
             return True
         info = await p.reader.chat_brief(chat_id)
@@ -209,28 +205,6 @@ class SafetyRelay:
                                             "reason": f"{about} asked: \"{self._quote(m)}\""}, self.p.reader, chat_id)
         decision["held_by"] = guards.problems(decision["messages"], **self.p._limits())
         return decision, answer, cost
-
-    async def _source(self, hiring, card, driver):
-        """(chat id, the recruiter's message to answer, sure) or (None, None, False)."""
-        p = self.p
-        found = await p.hub.hiring_source(card.id)
-        if found and str(found.get("chatId") or "").lstrip("-").isdigit():
-            chat_id = int(found["chatId"])
-            ids = [int(i) for i in found.get("messageIds") or [] if str(i).isdigit()]
-            return chat_id, (ids[0] if ids else None), chat_id in p.allowed_ids()
-        username = profile_username(card)
-        if not username:
-            return None, None, False
-        try:
-            chat_id = int(await p.reader.resolve(f"@{username}"))
-        except Exception:  # noqa: BLE001 - an unknown or private profile: the owner is told
-            return None, None, False
-        if chat_id not in p.watched_ids():
-            return None, None, False
-        last = driver.split()[0] if driver and driver != "the driver" else ""
-        hits = await p.reader.search(chat_id, last, 5) if len(last) >= 3 else []
-        mine = [x for x in hits if not x.from_owner]
-        return chat_id, (mine[0].id if mine else None), bool(mine)
 
     def _safety_ids(self):
         """The Safety people's Telegram ids, or None when the hub could not say (then nothing goes by itself)."""
