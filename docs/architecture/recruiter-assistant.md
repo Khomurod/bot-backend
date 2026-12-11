@@ -231,6 +231,8 @@ I have with Claude; I do not want to change code for every new idea."
   `auto`. A proposal is decided once (a conditional UPDATE) and expires after a
   day. A change that no longer passes the checks when ✅ is pressed is not
   applied, and the owner is told why.
+- **Several changes at once, and questions answered by reading** (11 December
+  2026): `docs/architecture/recruiter-assistant-talk.md`.
 
 ## Records and retention
 

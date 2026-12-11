@@ -6,8 +6,12 @@ const POLL_MS = 3000;
 function describe(proposal) {
   if (!proposal) return null;
   const lines = Object.entries(proposal.settings || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`);
-  if (proposal.rulesAppend) lines.push(`new standing order: ${proposal.rulesAppend}`);
-  if (proposal.rulesReplace) lines.push(`in the rules: "${proposal.rulesReplace.old}" becomes "${proposal.rulesReplace.new}"`);
+  // Several at once (11 December 2026): the lists, and an older proposal's single items.
+  const adds = [...(proposal.rulesAdds || []), ...(proposal.rulesAppend ? [proposal.rulesAppend] : [])];
+  const edits = [...(proposal.rulesReplaces || []), ...(proposal.rulesReplace ? [proposal.rulesReplace] : [])];
+  for (const add of adds) lines.push(`new standing order: ${add}`);
+  for (const r of edits) lines.push(`in the rules: "${r.old}" becomes "${r.new}"`);
+  if (lines.length > 1) lines.push(`One ✅ applies all ${lines.length}; ✖ changes nothing.`);
   return lines;
 }
 

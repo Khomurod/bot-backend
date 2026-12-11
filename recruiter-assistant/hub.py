@@ -102,6 +102,10 @@ class Hub:
         """Where the app built the HIRING post `card_id`: {chatId, messageIds} or None (safety_relay.py)."""
         return (await self._request("GET", f"/hiring-source?card={int(card_id)}", attempts=2)).get("source")
 
+    async def report(self):
+        """The day so far: sent, waiting for ✅, "Needs you", HIRING posts, Safety's answers (lookup.py)."""
+        return await self._request("GET", "/report", attempts=2)
+
     async def digest(self):
         """Whether this week's digest is due, and the week's corrections and answers (weekly.py)."""
         return await self._request("GET", "/digest", attempts=2, timeout=60)

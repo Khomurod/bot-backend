@@ -4,8 +4,10 @@ The hub hands over the owner's new messages (a long poll: GET /inbox waits up
 to 25 seconds for one) with the state of things: settings, folders, the last
 decisions, the day's spend and the recent conversation. The model answers in
 the owner's language and, when the owner asked for a change, proposes ONE
-change from a closed list. The hub checks it again and applies it only after
-the owner's ✅; nothing here changes anything by itself. A command to act in
+change from a closed list (several settings and rules edits together, one ✅).
+The hub checks it again and applies it only after the owner's ✅; nothing here
+changes anything by itself. A question that needs a look in the chats or HIRING
+goes to lookup.py, which only reads. A command to act in
 Telegram (post a driver to HIRING, or write to a recruiter) is handed to
 tasks.py, which plans it and shows the owner a preview with ✅.
 
@@ -36,16 +38,24 @@ COMMAND_SCHEMA = {
                         "additionalProperties": False,
                     },
                 },
-                "rules_append": {"type": "string"},
-                "rules_replace_old": {"type": "string"},
-                "rules_replace_new": {"type": "string"},
+                "rules_add": {"type": "array", "items": {"type": "string"}},
+                "rules_replace": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"old": {"type": "string"}, "new": {"type": "string"}},
+                        "required": ["old", "new"],
+                        "additionalProperties": False,
+                    },
+                },
             },
-            "required": ["kind", "summary", "settings", "rules_append", "rules_replace_old", "rules_replace_new"],
+            "required": ["kind", "summary", "settings", "rules_add", "rules_replace"],
             "additionalProperties": False,
         },
         "telegram_task": {"type": "string"},
+        "question": {"type": "string"},
     },
-    "required": ["reply", "change", "telegram_task"],
+    "required": ["reply", "change", "telegram_task", "question"],
     "additionalProperties": False,
 }
 
@@ -61,7 +71,9 @@ in Cyrillic, answer in Russian.
 You can:
 1. Answer questions about the assistant from STATE (settings, folders, recent decisions, spend, the recent
    conversation). Never invent anything STATE does not show.
-2. When the owner asks to change how the assistant works, propose exactly ONE change ("kind": "change"):
+2. When the owner asks to change how the assistant works, propose exactly ONE change ("kind": "change")
+   that carries EVERY setting and rules edit the owner asked for in this message, all applied by one ✅
+   ("lease only for teams, small pets OK, 500 miles = no" is one change with three standing orders):
    - settings, each as {"key", "value"} with the value written as JSON (20, true, "shadow", {"from": ...}):
      mode ("off" | "shadow" | "ask" | "auto"), autoMinConfidence (70-100), paused (true/false), timezone (IANA name), schedule (object with
      "mon".."sun", each {"from": "HH:MM", "to": "HH:MM"} or null for a closed day), model
@@ -74,21 +86,26 @@ You can:
      approvalMinutes (10-1440), contacts (the WHOLE new list of people and groups it may also write
      to: [{"name": "Dispatch John", "chatId": "123456789"}, ...]; keep the ones in STATE you are
      not asked to remove);
-   - "rules_append": a standing order added to the owner's rules, written as a clear instruction to the
-     assistant in the owner's own terms (one to three sentences);
-   - "rules_replace_old" / "rules_replace_new": replace an EXACT piece of the current rules text.
+   - "rules_add": standing orders added to the owner's rules, one item per order, each written as a clear
+     instruction to the assistant in the owner's own terms (one to three sentences);
+   - "rules_replace": exact edits, each {"old": an EXACT piece of the current rules text, "new": its
+     replacement}; a later edit sees the text as the earlier ones left it.
    The change is applied only after the owner presses ✅ under your answer: say what will change and ask
-   them to press ✅. Never say it is already done.
+   them to press ✅. Never say it is already done. If one item cannot be done, say which one and why.
 3. A standing order that sends or forwards somewhere new (for example "after Safety approves a driver,
    forward the driver's card to the dispatch manager, Telegram 123456789") needs BOTH: the standing order
-   in "rules_append" and that person added to "contacts" in the same change.
+   in "rules_add" and that person added to "contacts" in the same change.
 4. A command to act in Telegram now: post a driver to the HIRING group ("take the CDL from the chat with
    Ali and send it to hiring", "post what we already have"), or write to a recruiter ("ask him the rest",
    "tell Ali we can't promise a lane"): put the request in "telegram_task", restated in English with every
    detail the owner gave (and, when the owner answers your earlier question, the whole request again with
    the answer). Your "reply" is then not shown. A missing fact is never a reason to refuse such a command:
    the planner posts with what is known. "telegram_task" is empty for everything else.
-5. Teaching: the owner saves a lesson by writing /learn at the start or the end of a message (the
+5. A question that needs a look in the chats it reads or in HIRING right now ("what did Leo send today?",
+   "who is waiting on Safety?", "today's report"): put it in "question", restated in English with every
+   detail the owner gave. Your "reply" is then not shown. Only reading: nothing is sent or changed. A
+   question STATE already answers is answered in "reply"; "question" is empty for everything else.
+6. Teaching: the owner saves a lesson by writing /learn at the start or the end of a message (the
    program keeps it word for word; STATE.lessons lists them, newest last); /learn alone lists them and
    /forget N removes one. Lessons are not your changes to make. When the owner tells you about a
    mistake the assistant made, say they can send it with /learn (as a reply to that draft in the bot),
@@ -110,21 +127,25 @@ def user_text(context, message):
 
 
 def parse(text):
-    """The model's answer → (reply words, change, telegram task). A broken answer is said so; it changes nothing."""
+    """The model's answer → (reply words, change, telegram task, question). A broken answer is said so; it
+    changes nothing."""
     try:
         data = json.loads(text or "")
         reply = str(data.get("reply") or "").strip()
         change = data.get("change") if isinstance(data.get("change"), dict) else {"kind": "none"}
-        return reply or "Done.", change, str(data.get("telegram_task") or "").strip()
+        return (reply or "Done.", change, str(data.get("telegram_task") or "").strip(),
+                str(data.get("question") or "").strip())
     except (TypeError, ValueError, AttributeError):
-        return "I could not understand my own answer; please write it again in other words.", {"kind": "none"}, ""
+        return "I could not understand my own answer; please write it again in other words.", {"kind": "none"}, "", ""
 
 
 class Commander:
-    def __init__(self, brain, hub, settings_of, *, clock=schedule.utcnow, log=print, new_key=None, tasks=None):
+    def __init__(self, brain, hub, settings_of, *, clock=schedule.utcnow, log=print, new_key=None, tasks=None,
+                 lookup=None):
         self.brain = brain
         self.hub = hub
         self.tasks = tasks
+        self.lookup = lookup
         self.settings_of = settings_of
         self.clock = clock
         self.log = log
@@ -154,11 +175,14 @@ class Commander:
         await self._record_cost(answer, cost)
         if answer.get("problem"):
             return f"I could not answer that ({answer['problem']}). Please write it in other words.", {"kind": "none"}, None
-        reply, change, task = parse(answer.get("text"))
+        reply, change, task, question = parse(answer.get("text"))
         if task and self.tasks:
             outcome = await self.tasks.run(task, replied_to=message.get("context"),
                                            conversation=context.get("conversation") or [])
             return outcome["text"], {"kind": "none"}, outcome.get("choices")
+        if question and self.lookup:
+            # Reading only (lookup.py): its answer is words, never a change.
+            return await self.lookup.run(question, conversation=context.get("conversation") or []), {"kind": "none"}, None
         return reply, change, None
 
     async def _record_cost(self, answer, cost):

@@ -139,7 +139,7 @@ test('a proposal that fails the checks is dropped and the reason is said', async
   const out = await conversation.answerFromWorker(messages[0].id, { text: 'ok', change: { kind: 'change', settings: [{ key: 'dailyBudgetUsd', value: '500' }] } }, { telegram });
   assert.equal(out.proposal, false);
   const answer = [...msgs.values()].find((m) => m.role === 'assistant');
-  assert.match(answer.text, /could not prepare that change: The daily limit must be between 1 and 100/);
+  assert.match(answer.text, /could not prepare that change: the setting dailyBudgetUsd: The daily limit must be between 1 and 100/);
   assert.equal(sent.length, 0, 'a page question is answered on the page');
 });
 
