@@ -32,6 +32,20 @@ December 2026 after three days of recruiter-watch's mistake list; each rule name
 - The recruiter's cards in HIRING come with Safety's answer under each (#Approved, #NotApproved, a
   question, or none yet), read from HIRING's last 200 messages. The model may never say Safety is still
   checking after a decision (11 December 2026: "safety still checking him" a minute after #NotApproved).
+- One read serves every chat for up to five minutes, and any new message in HIRING (Safety's answer,
+  the owner's new card) drops it at once (`Pipeline.note_hiring`), so an answer a minute old is in
+  the prompt. A card is matched to the chat by its referral link (the recruiter's @username or id):
+  a card whose link names an old or wrong username matches no chat.
+
+## A lease driver waits for the owner (`chat_finish.py`)
+
+- The owner, 11 December 2026: lease only for team drivers, never lease-to-own. When the recruiter's
+  words in the chat (their messages and every forward, over the history the model read) say lease
+  with no team driver, or say solo, or say lease-to-own, anything that would go out waits for ✅
+  ("lease is for team drivers only: your call"). It reads the chat, never the rules text (10 December
+  2026: "$700 works bro, if qualified" for a lease-to-rent solo driver was 88% sure and would have
+  gone by itself; the lease was only in the recruiter's post the owner forwarded). "Morning team" is a
+  greeting, not a team.
 - A phone with no driver name goes to the recruiter's one card from the last three days without a phone
   and not declined; two such cards, or none, ask the owner ("<phone> From Leo").
 

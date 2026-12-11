@@ -109,6 +109,75 @@ class HiringFromChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(chat_finish.DOCS_HELD, out["held_by"], "always the owner's ✅ first")
 
 
+def said(i, text, owner=False, forwarded=False, media=""):
+    return ChatMessage(id=i, chat_id=CHAT, text=text, media=media, from_owner=owner, forwarded=forwarded,
+                       sender_id=None if owner else 601, sender_name="" if owner else "Rec", date=NOW)
+
+
+# 10 December 2026 (#426 in the replay): the owner forwarded the recruiter's post into the chat; the lease was
+# only there. A day later the recruiter sent the driver's papers and a price, and the draft would have gone by itself.
+LEASE_CHAT = [said(1, "Hello", owner=True),
+              said(2, "Lease to rent driver avail\n5 years exp\ngood mvr\n5k+ miles weekly", owner=True, forwarded=True),
+              said(3, "still available?", owner=True), said(4, "yes avail brother"), said(5, "", media="photo"),
+              said(6, "got it bro, sending to safety now. how much are you selling him for?", owner=True),
+              said(7, "for him 700$ strong solo driver")]
+PRICE = {"action": "reply", "messages": ["$700 works bro, if qualified"], "actions": [], "confidence": 88,
+         "reply_type": "price_question", "reason": "fee within the limit"}
+
+
+class LeaseTest(unittest.IsolatedAsyncioTestCase):
+    async def finish(self, history, decision=PRICE):
+        f, _ = finisher()
+        out, _ = await f.finish(dict(decision), chat_id=CHAT, info={"title": "Rec", "is_private": True}, history=history,
+                                new=history[-1:], theirs=history[-1], hiring_text="")
+        return out
+
+    async def test_the_700_dollar_lease_driver_waits_for_the_owner(self):
+        out = await self.finish(LEASE_CHAT)
+        self.assertIn(chat_finish.LEASE_HELD, out["held_by"])
+        self.assertTrue(out["messages"], "held, not dropped")
+
+    async def test_lease_to_own_waits_even_for_a_team_and_a_greeting_is_not_a_team(self):
+        for words in ("team drivers, lease to own available", "morning team! lease driver avail, 3 yrs"):
+            out = await self.finish([said(1, words), said(2, "how much fee?")])
+            self.assertIn(chat_finish.LEASE_HELD, out.get("held_by") or [], words)
+
+    async def test_a_team_lease_or_a_company_driver_or_the_owners_own_words_are_left_alone(self):
+        for history in ([said(1, "team drivers for lease, husband and wife"), said(2, "fee?")],
+                        [said(1, "company driver, 6 yrs exp"), said(2, "fee?")],
+                        [said(1, "company driver"), said(2, "we hire lease for teams only", owner=True), said(3, "ok")]):
+            out = await self.finish(history)
+            self.assertNotIn(chat_finish.LEASE_HELD, out.get("held_by") or [], history[0].text)
+
+    async def test_nothing_to_send_is_not_held(self):
+        out = await self.finish(LEASE_CHAT, {"action": "silent", "messages": [], "actions": [], "reason": ""})
+        self.assertNotIn(chat_finish.LEASE_HELD, out.get("held_by") or [])
+
+
+class HiringFreshTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_decline_a_minute_before_the_reply_is_in_the_prompt(self):
+        import hiring_context
+        import pipeline
+        reader, now = Reader([card(30, "DOE JOHN")]), {"t": 0}
+        cards = hiring_context.HiringCards(reader, clock=lambda: now["t"])
+        before = await cards.text(SETTINGS, 601, "rec_ali")
+        self.assertIn("DOE JOHN", before)
+        self.assertIn("no Safety answer yet", before)
+        decline = ChatMessage(id=31, chat_id=HIRING, text="#NotApproved", sender_id=700, reply_to=30, date=NOW)
+        reader.history = lambda chat_id, limit=20: _done([decline])
+        now["t"] = 240  # four minutes on: the decline arrives
+        self.assertIn("no Safety answer yet", await cards.text(SETTINGS, 601, "rec_ali"), "the old read, without the worker")
+        worker = NS(hiring_ids=lambda: {HIRING}, hiring_cards=cards)
+        self.assertFalse(pipeline.Pipeline.note_hiring(worker, CHAT), "another chat changes nothing")
+        self.assertTrue(pipeline.Pipeline.note_hiring(worker, HIRING))
+        now["t"] = 300  # the reply, a minute after the decline
+        self.assertIn(hiring_context.NOT_APPROVED, await cards.text(SETTINGS, 601, "rec_ali"))
+
+
+async def _done(value):
+    return value
+
+
 class Sender:
     def __init__(self):
         self.calls = []

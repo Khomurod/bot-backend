@@ -114,7 +114,7 @@ async def run(conf):
             await outbox.run_once()
 
     async def on_incoming(chat_id):
-        if chat_id in pipeline.hiring_ids():
+        if pipeline.note_hiring(chat_id):
             relay_debouncer.poke(chat_id)
         elif chat_id in pipeline.watched_ids():
             debouncer.poke(chat_id)
@@ -122,6 +122,7 @@ async def run(conf):
     reader.on_incoming(on_incoming)
 
     async def on_outgoing(chat_id, message_id):
+        pipeline.note_hiring(chat_id)
         if chat_id in pipeline.watched_ids():
             await pipeline.owner_wrote(chat_id, message_id)
             learner.owner_wrote(chat_id)

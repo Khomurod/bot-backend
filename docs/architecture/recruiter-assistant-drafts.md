@@ -22,7 +22,8 @@ posted to HIRING" was wrong.
   opening to a post's author and the owner's command are never retired so.
 - **What HIRING already has** (`recruiter-assistant/hiring_context.py`): before
   a private chat is decided, the HIRING chat on the page is searched (once in
-  five minutes) for the owner's cards referring to this recruiter, and their
+  five minutes, and again at once after any new HIRING message) for the owner's
+  cards referring to this recruiter, and their
   names and dates go to the model, which may not say "not posted" without them.
 
 ## Tests

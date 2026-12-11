@@ -177,6 +177,13 @@ class TelegramReader:
         found = await self.client.get_messages(chat_id, limit=limit, max_id=int(message_id) + 1)
         return [self._convert(m) for m in reversed(self._real(found))]
 
+    async def messages_from(self, chat_id, user_id, before, limit=50):
+        """One person's last `limit` messages in a chat, sent before `before`, oldest first. For the Safety
+        relay (relay_source.py): which watched group a recruiter offered a driver in."""
+        found = await self.client.get_messages(int(chat_id), from_user=int(user_id), offset_date=before,
+                                               limit=int(limit))
+        return [self._convert(m) for m in reversed(self._real(found))]
+
     # ---- for the owner's commands (tasks.py): reading only ------------------
 
     async def chat_brief(self, chat_id):
