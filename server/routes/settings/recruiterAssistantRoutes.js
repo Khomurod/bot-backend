@@ -16,6 +16,7 @@
  */
 
 const express = require('express');
+const multer = require('multer');
 const settingsStore = require('../../../database/recruiterAssistant/settings');
 const eventsStore = require('../../../database/recruiterAssistant/events');
 const rules = require('../../../lib/recruiterAssistant/settingsRules');
@@ -25,6 +26,7 @@ const messagesStore = require('../../../database/recruiterAssistant/messages');
 const learning = require('../../../services/recruiterAssistant/learning');
 const openedChats = require('../../../database/recruiterAssistant/openedChats');
 const replay = require('../../../services/recruiterAssistant/replay');
+const uploads = require('../../../services/recruiterAssistant/uploads');
 const { requireSuperAdmin } = require('../../middleware/auth');
 const { sendFailure } = require('../../middleware/failureResponse');
 const { explainRefusal } = require('./truckPhotoRoutes');
@@ -143,6 +145,33 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
     } catch (err) {
       return sendFailure(res, err, { message: 'Failed to send the message', ...LOG });
     }
+  });
+
+  // 11 December 2026: CDL and medical card photos the owner picked, to post a driver to HIRING.
+  // Read into memory only (uploads.js): never written to the database, a file or a log.
+  const photos = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: uploads.MAX_BYTES, files: uploads.MAX_FILES },
+    fileFilter: (req, file, cb) => cb(null, uploads.IMAGES.includes(file.mimetype)),
+  });
+  router.post(`${BASE}/chat/photos`, ...guard, (req, res) => {
+    photos.array('photos', uploads.MAX_FILES)(req, res, async (uploadErr) => {
+      if (uploadErr) {
+        const tooMany = uploadErr instanceof multer.MulterError && uploadErr.code === 'LIMIT_FILE_COUNT';
+        return res.status(400).json({ error: tooMany ? `At most ${uploads.MAX_FILES} photos.` : 'Each photo must be a JPG or PNG of at most 10 MB.' });
+      }
+      const files = (req.files || []).map((f) => ({ mime: f.mimetype, data: f.buffer }));
+      if (!files.length) return res.status(400).json({ error: 'Pick at least one JPG or PNG photo.' });
+      const text = String(req.body?.text || '').trim().slice(0, 4000);
+      try {
+        const id = uploads.create(files);
+        await conversation.fromOwner({ channel: 'page', text, telegram, worker, upload: id });
+        return res.json({ messages: await messagesStore.recent(60), running: worker.workerStatus().running });
+      } catch (err) {
+        if (err instanceof uploads.UploadError) return res.status(400).json({ error: err.message });
+        return sendFailure(res, err, { message: 'Failed to send the photos', ...LOG });
+      }
+    });
   });
 
   /** The owner's option on a question the assistant asked back (migration 0123). */

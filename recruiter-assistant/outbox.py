@@ -171,6 +171,8 @@ class Outbox:
         to, source = int(post["to"]), int(post["from_chat"])
         if to not in self.allowed_ids():
             return "failed", "that HIRING chat is not the one on the settings page any more"
+        if post.get("upload"):
+            return await self._send_upload(post, to, sent)
         first = None
         for number, group in enumerate(post["groups"]):
             caption = post["caption"] if number == 0 else None
@@ -187,6 +189,9 @@ class Outbox:
                 ids = [found]
             self._note(sent, to, ids)
             first = first or (ids[0] if ids else None)
+        return await self._tag(post, to, first, sent)
+
+    async def _tag(self, post, to, first, sent):
         if post.get("tag") and first:
             try:
                 self._note(sent, to, await self.sender.reply(to, [post["tag"]], reply_to=first))
@@ -194,6 +199,26 @@ class Outbox:
                 if not await self._find(to, post["tag"]):
                     return "failed", f"the post is in HIRING, but the tag was not added ({type(err).__name__}): add it yourself"
         return "sent", None
+
+    async def _send_upload(self, post, to, sent):
+        """Photos the owner gave it himself (photo_post.py): read from the hub's memory, posted as one album."""
+        upload = post["upload"]
+        files = []
+        for n in upload.get("order") or []:
+            f = await self.hub.upload_file(upload["id"], n)
+            if not f:
+                return "failed", "the photos are gone (the server restarted, or it took too long): send them again"
+            files.append((f["data"], f["mime"]))
+        try:
+            ids = await self.sender.album_files(to, files, post["caption"])
+        except Exception as err:  # noqa: BLE001 - Telegram may have posted it before the answer was lost
+            found = await self._find(to, post["captionText"])
+            if not found:
+                self.log(f"[RA] the photo post failed: {type(err).__name__}")
+                return "failed", f"Telegram did not confirm ({type(err).__name__}); look in HIRING before asking again"
+            ids = [found]
+        self._note(sent, to, ids)
+        return await self._tag(post, to, ids[0] if ids else None, sent)
 
     async def _already_opened(self, group_id, post_id, author_id):
         """Why this opening would repeat one already in the author's chat, or None.

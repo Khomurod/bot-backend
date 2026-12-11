@@ -259,7 +259,11 @@ one bad item and none), and questions such as "what did Leo send today?",
 with no CDL number, date of birth, address or SSN in the answer. The owner's
 words can send, skip or rewrite-and-send drafts waiting for ✅ (exact drafts
 only, asked when unclear; a rewrite is checked again), and fix or delete a
-message the app itself sent, after a preview and ✅ (never one he typed). It
+message the app itself sent, after a preview and ✅ (never one he typed).
+CDL and medical card photos he has from elsewhere (email, Facebook) can be sent
+to the Wenze bot or attached on the page with "send to hiring, from April":
+read, checked against the rules, previewed with ✅, then posted to HIRING from
+his account; kept in memory only, one post per driver. It
 skips a post that asks for a driver, keeps owner-operator offers and team lease
 (never a solo lease or lease-to-own: in a chat, such a reply waits for the
 owner's ✅), asks the owner first before opening a recruiter he already talks

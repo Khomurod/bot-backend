@@ -68,6 +68,7 @@ async def run(conf):
     from learner import Learner
     from lookup import Lookup
     from owner_acts import OwnerActs
+    from photo_post import PhotoPost
     from outbox import Outbox
     from sender import Sender
     from live_replay import ReplayRunner
@@ -102,7 +103,10 @@ async def run(conf):
     lookup = Lookup(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids, pipeline.hiring_ids,
                     charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     acts = OwnerActs(reader, hub, lambda: pipeline.settings, lambda: pipeline.finisher.presend, pipeline._limits, log=log)
-    commander = Commander(brain, hub, lambda: pipeline.settings, log=log, tasks=tasks, lookup=lookup, acts=acts)
+    photos = PhotoPost(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids, charge=pipeline.charge,
+                       budget_ok=pipeline.budget_ok, log=log)
+    commander = Commander(brain, hub, lambda: pipeline.settings, log=log, tasks=tasks, lookup=lookup, acts=acts,
+                          photos=photos)
 
     async def listen_to_owner():
         # A long poll: the hub answers at once when the owner writes, or after 25 seconds of quiet.

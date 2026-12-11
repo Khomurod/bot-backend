@@ -4,7 +4,8 @@ It sends exactly what the owner approved, nothing else: plain text messages
 (also as a reply to one message), forwards, an album of photos or files that
 are already in Telegram (sent by reference: nothing is downloaded), "mark as
 unread" afterwards so the owner still sees the chat as new in the Telegram
-app, a driver's phone added as one line to the owner's own HIRING card
+app, an album of photos the owner gave it himself (read from memory, never
+written to disk), a driver's phone added as one line to the owner's own HIRING card
 (phones.py checks the card again first), and (11 December 2026) an edit or a
 delete for everyone of a message the app itself sent, on the owner's ✅ under
 its preview (the hub checked it against its own records of what the app sent;
@@ -92,6 +93,21 @@ class Sender:
         captions = [caption_html or ""] + [""] * (len(found) - 1)
         extra = {"reply_to": int(reply_to)} if reply_to else {}
         sent = await self.client.send_file(to, files, caption=captions, parse_mode="html", **extra)
+        await self._mark_unread(to)
+        items = sent if isinstance(sent, list) else [sent]
+        return [getattr(m, "id", None) for m in items if m is not None]
+
+    async def album_files(self, to, files, caption_html=None):
+        """Photos the owner gave the assistant himself (11 December 2026), as one album: (bytes, mime) read
+        from memory, never written to disk. The caption (Telegram HTML, built by hiring.py) on the first one.
+        @returns the sent message ids."""
+        pictures = []
+        for i, (data, mime) in enumerate(files):
+            picture = io.BytesIO(data)
+            picture.name = f"photo{i + 1}.{'png' if mime == 'image/png' else 'jpg'}"
+            pictures.append(picture)
+        captions = [caption_html or ""] + [""] * (len(pictures) - 1)
+        sent = await self.client.send_file(to, pictures, caption=captions, parse_mode="html")
         await self._mark_unread(to)
         items = sent if isinstance(sent, list) else [sent]
         return [getattr(m, "id", None) for m in items if m is not None]

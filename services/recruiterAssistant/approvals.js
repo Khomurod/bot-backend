@@ -24,6 +24,7 @@ const learning = require('./learning');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
 const { remindWaiting } = require('./waiting');
 const trustStore = require('../../database/recruiterAssistant/trust');
+const uploads = require('./uploads');
 
 const CALLBACK_PATTERN = /^rasd:(\d{1,18}):([yn])$/;
 const MAX_CLAIM = 3;
@@ -59,6 +60,8 @@ async function press({ data, telegramUserId, chatType, messageId }) {
   if (!moved) {
     return { text: `Already answered (${event.status}).`, status: event.status };
   }
+  // Photos the owner gave it (uploads.js) are kept only until the post is done with.
+  if (moved.status !== 'approved') uploads.dropFor(moved);
   if (moved.status === 'expired') return { text: 'Too late: nothing was sent.', status: 'expired', alert: true };
   await countTrust(moved);
   if (moved.status === 'approved') return { text: 'Approved: it will be sent in a few seconds.', status: 'approved' };
@@ -90,8 +93,14 @@ async function claimForWorker({ telegram } = {}) {
   const settings = await settingsStore.getSettings();
   // Migration 0126: a reminder at 15 minutes (nothing is ever sent by itself because a draft waits).
   await remindWaiting({ telegram, settings });
-  for (const event of await approvalsStore.expireOld(settings.approvalMinutes)) await tellOutcome(telegram, event);
-  for (const event of await approvalsStore.failAbandoned()) await tellOutcome(telegram, event);
+  for (const event of await approvalsStore.expireOld(settings.approvalMinutes)) {
+    uploads.dropFor(event);
+    await tellOutcome(telegram, event);
+  }
+  for (const event of await approvalsStore.failAbandoned()) {
+    uploads.dropFor(event);
+    await tellOutcome(telegram, event);
+  }
   // Pause and Off stop it at once: nothing approved is handed out (it expires).
   if (!['ask', 'auto'].includes(settings.mode) || settings.paused) return [];
   const room = settings.hourlySendCap - await approvalsStore.sentLastHour();
@@ -144,7 +153,10 @@ async function reportFromWorker(id, { outcome, error, sent } = {}, { telegram } 
       console.warn(`[RA] could not keep the opened chat (${err?.code || err?.message || 'error'})`);
     });
   }
-  if (moved) await tellOutcome(telegram, moved);
+  if (moved) {
+    uploads.dropFor(moved);
+    await tellOutcome(telegram, moved);
+  }
   return Boolean(moved);
 }
 

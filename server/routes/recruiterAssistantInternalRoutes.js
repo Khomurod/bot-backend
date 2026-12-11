@@ -28,6 +28,7 @@ const safetySettings = require('../../database/safetyApprovals/settings');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
 const report = require('../../database/recruiterAssistant/report');
 const ownerActs = require('../../services/recruiterAssistant/ownerActs');
+const uploads = require('../../services/recruiterAssistant/uploads');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -248,6 +249,24 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
       if (err instanceof ownerActs.OwnerActError) return res.status(400).json({ error: err.message });
       return fail(res, err, 'drafts');
     }
+  });
+
+  // Photos the owner gave it (uploads.js): in memory only, read by the worker to post them; never logged.
+  router.get('/uploads/:id/:n', async (req, res) => {
+    if (!uploads.ID.test(req.params.id) || !/^\d{1,2}$/.test(req.params.n)) return res.status(400).json({ error: 'invalid upload' });
+    try {
+      const f = await uploads.file(req.params.id, Number(req.params.n), { telegram });
+      if (!f) return res.status(404).json({ error: 'gone' });
+      return res.json({ mime: f.mime, data: f.data.toString('base64') });
+    } catch (err) {
+      return fail(res, err, 'upload');
+    }
+  });
+
+  router.post('/uploads/:id/:what', (req, res) => {
+    if (!uploads.ID.test(req.params.id) || !['asking', 'drop'].includes(req.params.what)) return res.status(400).json({ error: 'invalid upload' });
+    const ok = req.params.what === 'asking' ? uploads.asking(req.params.id) : uploads.drop(req.params.id);
+    return res.json({ ok });
   });
 
   router.get('/hiring-source', async (req, res) => {

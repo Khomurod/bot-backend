@@ -34,10 +34,13 @@ class PayAndLinkTest(unittest.TestCase):
         settings = {**th.SETTINGS, "maxPercentPay": 30}
         post = th.build(plan={**th.PLAN, "percent": 30, "cpm": 0}, settings=settings)
         self.assertTrue(post["captionText"].startswith("Company driver - 30%"))
-        with self.assertRaises(hiring.Refused):
-            th.build(plan={**th.PLAN, "percent": 35, "cpm": 0}, settings=settings)
-        with self.assertRaises(hiring.Refused):
-            th.build(plan={**th.PLAN, "percent": 25, "cpm": 0}, settings={**th.SETTINGS, "maxPercentPay": 0})
+        self.assertEqual(post["warnings"], [])
+        # 11 December 2026: a limit is a warning in the preview, never a refusal; the owner's ✅ decides.
+        above = th.build(plan={**th.PLAN, "percent": 35, "cpm": 0}, settings=settings)
+        self.assertTrue(above["captionText"].startswith("Company driver - 35%"))
+        self.assertEqual(above["warnings"], ["35% is above your limit of 30% of gross"])
+        off = th.build(plan={**th.PLAN, "percent": 25, "cpm": 0}, settings={**th.SETTINGS, "maxPercentPay": 0})
+        self.assertEqual(off["warnings"], ["percentage pay is not allowed on the settings page"])
 
     def test_a_link_whose_preview_shows_the_cdl_is_a_picture(self):
         post = th.build(plan={**th.PLAN, "message_ids": [5]}, messages=[th.msg(5, "link photo")])
@@ -45,13 +48,14 @@ class PayAndLinkTest(unittest.TestCase):
 
 
 class TemplateTest(unittest.TestCase):
-    def test_every_line_is_always_there_and_a_missing_one_is_refused_never_left_out(self):
-        with self.assertRaises(hiring.Refused) as caught:
-            th.build(plan={**th.PLAN, "years_of_experience": 0})
-        self.assertIn("original issue date", str(caught.exception))
-        with self.assertRaises(hiring.Refused) as caught:
-            th.build(plan={**th.PLAN, "cpm": 0})
-        self.assertIn("standard offer", str(caught.exception))
+    def test_every_line_is_always_there_and_what_is_missing_is_said_in_the_preview(self):
+        # 11 December 2026: missing years or pay never stop a HIRING post (the command wrote to the recruiter).
+        unknown = th.build(plan={**th.PLAN, "years_of_experience": 0})
+        self.assertIn("\n? yrs of exp\n", unknown["captionText"])
+        self.assertEqual(unknown["warnings"], ["the years of experience are not known: the post says ? yrs"])
+        unpaid = th.build(plan={**th.PLAN, "cpm": 0})
+        self.assertTrue(unpaid["captionText"].startswith("Company driver - 80 CPM"))
+        self.assertEqual(unpaid["warnings"], ["the pay was not given: the standard 80 CPM"])
         with self.assertRaises(hiring.Refused):
             th.build(plan={**th.PLAN, "years_of_experience": 1.5})
 

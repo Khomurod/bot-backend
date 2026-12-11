@@ -32,7 +32,7 @@ EDITS_IN = {"edit_message": {"add_phone", "edit_sent"}, "delete_messages": {"del
 # Who may call the edit and the delete: the outbox's one branch for the owner's approved fix.
 FIX_CALLS_IN = {"_fix_sent"}
 USES_SENDER = re.compile(r"\bfrom sender import\b|\bimport sender\b|\bSender\(|"
-                         r"\.(?:reply|opener|album|add_phone|edit_sent|delete_sent)\(")
+                         r"\.(?:reply|opener|album|album_files|add_phone|edit_sent|delete_sent)\(")
 
 
 class ReadOnlyTest(unittest.TestCase):

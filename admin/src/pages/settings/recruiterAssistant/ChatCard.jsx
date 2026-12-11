@@ -28,6 +28,8 @@ export default function ChatCard({ onApplied }) {
   const [messages, setMessages] = useState([]);
   const [running, setRunning] = useState(false);
   const [text, setText] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const picker = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const bottom = useRef(null);
@@ -53,10 +55,13 @@ export default function ChatCard({ onApplied }) {
 
   const send = async () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t && !photos.length) return;
     setBusy(true); setError(null);
     try {
-      const out = await api.sendRecruiterAssistantChat(t);
+      // Photos to post a driver to HIRING (11 December 2026): kept in the server's memory only.
+      const out = photos.length ? await api.sendRecruiterAssistantPhotos(t, photos) : await api.sendRecruiterAssistantChat(t);
+      setPhotos([]);
+      if (picker.current) picker.current.value = "";
       setMessages(out.messages || []);
       setRunning(Boolean(out.running));
       setText("");
@@ -96,7 +101,9 @@ export default function ChatCard({ onApplied }) {
         Ask what is new, or tell it what to change in your own words: &quot;pause until 6 am&quot;, &quot;raise the
         limit to $25&quot;, &quot;do not call Lisa bro&quot;. A change is applied only when you press ✅. To teach it,
         put <code>/learn</code> at the start or the end of your message. You can write the same way to the Wenze
-        bot.{running ? "" : " The assistant is not running now, so it cannot answer (/learn still works)."}
+        bot. To post a driver to HIRING from photos you have elsewhere (email, Facebook), attach the CDL and
+        medical card photos and write who it is from: &quot;send to hiring, from April&quot;. You see a preview with
+        ✅ in the Wenze bot first.{running ? "" : " The assistant is not running now, so it cannot answer (/learn still works)."}
       </p>
       <div style={{ maxHeight: 360, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8, padding: 8 }}>
         {messages.length === 0 && <div className="muted">No messages yet.</div>}
@@ -139,7 +146,15 @@ export default function ChatCard({ onApplied }) {
         <textarea aria-label="Message to the assistant" className="form-input" rows={2} value={text} disabled={busy}
           placeholder="Write to the assistant…" onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        <button className="btn btn-primary" disabled={busy || !text.trim()} onClick={send}>Send</button>
+        <button className="btn btn-primary" disabled={busy || (!text.trim() && !photos.length)} onClick={send}>Send</button>
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, fontSize: 13 }}>
+        <label className="btn btn-ghost" style={{ cursor: busy ? "default" : "pointer" }}>
+          Attach photos
+          <input ref={picker} aria-label="Photos for HIRING" type="file" accept="image/jpeg,image/png" multiple hidden
+            disabled={busy} onChange={(e) => setPhotos(Array.from(e.target.files || []).slice(0, 6))} />
+        </label>
+        <span className="muted">{photos.length ? `${photos.length} photo(s): ${photos.map((f) => f.name).join(", ")}` : "JPG or PNG, up to 6"}</span>
       </div>
     </div>
   );

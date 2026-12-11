@@ -15,6 +15,7 @@ const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const ownerActsStore = require('../../database/recruiterAssistant/ownerActs');
+const uploads = require('./uploads');
 const { noticeFor, sendPlan, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
 const trust = require('../../lib/recruiterAssistant/trust');
 const trustStore = require('../../database/recruiterAssistant/trust');
@@ -109,7 +110,8 @@ function cleanTier(t) {
 const CAPTION = new RegExp([
   '^Company driver - (\\d{1,3} CPM|\\d{1,3}%)\\n\\n',
   "[A-Z][A-Z &#x;0-9'-]{0,120}\\n",
-  '\\d{1,2}(\\.\\d)? yrs of exp\\n\\n',
+  // "? yrs" when nobody knows the years (11 December 2026): the preview says so.
+  '(\\d{1,2}(\\.\\d)?|\\?) yrs of exp\\n\\n',
   '<a href="(https://t\\.me/[A-Za-z][A-Za-z0-9_]{3,31}|tg://user\\?id=\\d{1,18})">3rd party\'s referral</a>$',
 ].join(''));
 
@@ -127,7 +129,10 @@ function cleanHiring(h, settings) {
     .map((g) => (Array.isArray(g) ? g.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []))
     .filter((g) => g.length);
   const count = groups.reduce((n, g) => n + g.length, 0);
-  if (!groups.length || groups.length > 2 || count > 10) return null;
+  // 11 December 2026: photos the owner gave it himself (uploads.js): their order in memory, no message ids.
+  const upload = cleanUpload(h.upload);
+  if (h.upload !== undefined && !upload) return null;
+  if (upload ? groups.length : (!groups.length || groups.length > 2 || count > 10)) return null;
   const caption = String(h.caption || '');
   if (!CAPTION.test(caption)) return null;
   const recruiter = h.recruiter && typeof h.recruiter === 'object' ? h.recruiter : {};
@@ -143,10 +148,41 @@ function cleanHiring(h, settings) {
     // What a reader sees, derived from the caption that is sent (never taken on trust): the preview
     // shows exactly this, and the outbox looks for it after a timeout.
     captionText: caption.replace(/<a href="[^"]*">([^<]*)<\/a>/, '$1').replace(/&#x27;/g, "'"),
-    tag: text(h.tag, 300) || '',
+    // The owner's tag, and his words for the card after it (hiring.py _tag).
+    tag: text(h.tag, 520) || '',
+    // What the owner should check before ✅ (a CPM above his ceiling, years nobody knows): never a refusal.
+    warnings: (Array.isArray(h.warnings) ? h.warnings : []).slice(0, 6).map((w) => text(w, 200)).filter(Boolean),
     recruiter: { id: String(recruiter.id), name: text(recruiter.name, 120) || '', username: text(recruiter.username, 64) || '' },
     driver: text(h.driver, 90) || '',
+    ...(upload ? { upload } : {}),
   };
+}
+
+const PHOTO_KINDS = ['CDL front', 'CDL back', 'med card'];
+
+/** An upload's id, and the pictures to post in order (each with what it shows), or null. */
+function cleanUpload(u) {
+  if (!u || typeof u !== 'object' || !uploads.ID.test(String(u.id || ''))) return null;
+  const order = (Array.isArray(u.order) ? u.order : []).map(Number);
+  const kinds = (Array.isArray(u.kinds) ? u.kinds : []).map(String);
+  if (!order.length || order.length > uploads.MAX_FILES || new Set(order).size !== order.length) return null;
+  if (order.some((n) => !Number.isInteger(n) || n < 0 || n >= uploads.MAX_FILES)) return null;
+  if (kinds.length !== order.length || kinds.some((k) => !PHOTO_KINDS.includes(k))) return null;
+  return { id: String(u.id), order, kinds };
+}
+
+/** The pictures of an upload for its preview, from memory. Never throws. */
+async function uploadPreviews(upload, telegram) {
+  const out = [];
+  for (const n of upload.order) {
+    try {
+      const f = await uploads.file(upload.id, n, { telegram });
+      if (f) out.push({ messageId: n + 1, data: f.data });
+    } catch {
+      // A picture that cannot be read is said in the notice.
+    }
+  }
+  return out;
 }
 
 /** Thumbnails for the owner's preview: passed to the bot, never stored. */
@@ -313,7 +349,10 @@ async function recordWorkerEvent(body, { telegram } = {}) {
   if (message && await isRepeatQuestion(stored)) return { inserted: true, notified: false, repeat: true };
   // Migration 0123: the pictures of a HIRING post first, then the notice with its buttons.
   if (message && stored.draft?.hiring) {
-    const shown = await showPictures(telegram, settings.ownerTelegramId, cleanPreviews(body?.previews));
+    const upload = stored.draft.hiring.upload;
+    if (upload) uploads.settle(upload.id);
+    const pictures = upload ? await uploadPreviews(upload, telegram) : cleanPreviews(body?.previews);
+    const shown = await showPictures(telegram, settings.ownerTelegramId, pictures);
     if (!shown) message += '\n\n(The pictures could not be shown here: check the message numbers in the chat.)';
   }
   // "Ask me first" (and "auto" when not sure): the draft goes out with ✅ / ✖,
