@@ -210,7 +210,24 @@ async function spentToday(timezone) {
   return Number(rows[0]?.spent || 0);
 }
 
+/**
+ * Where the app built the HIRING post `cardId` (migrations 0123, 0127): the chat the documents came
+ * from, found by the messages it put in the HIRING chat. @returns {Promise<{chatId, messageIds}|null>}
+ */
+async function hiringSource(hiringChatId, cardId) {
+  const { rows } = await query(
+    `SELECT draft FROM recruiter_assistant_events
+      WHERE draft ? 'hiring' AND sent_message_ids @> $1::jsonb ORDER BY id DESC LIMIT 1`,
+    [JSON.stringify([{ chatId: String(hiringChatId), messageId: String(cardId) }])],
+  );
+  const h = rows[0]?.draft?.hiring;
+  if (!h || !/^-?\d{1,20}$/.test(String(h.from_chat || ''))) return null;
+  const ids = (Array.isArray(h.groups) ? h.groups.flat() : []).map(String).filter((i) => /^\d{1,18}$/.test(i));
+  return { chatId: String(h.from_chat), messageIds: ids.slice(0, 20) };
+}
+
 module.exports = {
+  hiringSource,
   recordEvent,
   findRecentOpener,
   recentOpenersTo,

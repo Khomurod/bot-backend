@@ -23,6 +23,7 @@ const { isOwner } = require('./ownerControl');
 const learning = require('./learning');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
 const { remindWaiting } = require('./waiting');
+const trustStore = require('../../database/recruiterAssistant/trust');
 
 const CALLBACK_PATTERN = /^rasd:(\d{1,18}):([yn])$/;
 const MAX_CLAIM = 3;
@@ -59,8 +60,24 @@ async function press({ data, telegramUserId, chatType, messageId }) {
     return { text: `Already answered (${event.status}).`, status: event.status };
   }
   if (moved.status === 'expired') return { text: 'Too late: nothing was sent.', status: 'expired', alert: true };
+  await countTrust(moved);
   if (moved.status === 'approved') return { text: 'Approved: it will be sent in a few seconds.', status: 'approved' };
   return { text: 'Skipped: nothing will be sent.', status: 'rejected' };
+}
+
+/**
+ * Earned trust (migration 0127): a ✅ on a simple reply the hub marked counts
+ * one more in a row for its type; a ✖ starts the type again. Never throws.
+ */
+async function countTrust(event) {
+  const type = event?.draft?.reply_type;
+  if (!type || !['chat', 'catch_up'].includes(event.source)) return;
+  try {
+    if (event.status === 'approved' && event.draft.auto_min) await trustStore.approved(type);
+    else if (event.status === 'rejected') await trustStore.reset(type, 'skipped with ✖');
+  } catch (err) {
+    console.warn(`[RA] could not count the trust (${err?.code || err?.message || 'error'})`);
+  }
 }
 
 /**

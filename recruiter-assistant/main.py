@@ -26,6 +26,12 @@ FOLDER_REFRESH_SECONDS = 600
 HEARTBEAT_SECONDS = 300
 OUTBOX_SECONDS = 10
 LEARN_SECONDS = 24 * 3600
+# 11 December 2026: the owner's answers learned minutes after them; Safety's answers in HIRING read
+# when one arrives (and every few minutes, for one missed); the weekly digest checked a few times a day.
+LEARN_NOW_SECONDS = 600
+RELAY_SETTLE_SECONDS = 20
+RELAY_SECONDS = 300
+DIGEST_SECONDS = 3 * 3600
 
 
 def log(message):
@@ -60,7 +66,9 @@ async def run(conf):
     from learner import Learner
     from outbox import Outbox
     from sender import Sender
+    from safety_relay import SafetyRelay
     from tasks import TaskPlanner
+    from weekly import Digest
     from telegram_io import LoginInvalid, TelegramReader
 
     hub = Hub(conf.hub_url, conf.token)
@@ -78,6 +86,9 @@ async def run(conf):
     await pipeline.load()
     await pipeline.refresh_folder()
     debouncer = Debouncer(SETTLE_SECONDS, pipeline.on_chat_quiet, log=log)
+    relay = SafetyRelay(pipeline)
+    relay_debouncer = Debouncer(RELAY_SETTLE_SECONDS, lambda _chat_id: relay.run_once(), log=log)
+    digest = Digest(brain, hub, charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     outbox = Outbox(reader, Sender(reader.client), hub, log=log, allowed_ids=pipeline.allowed_ids,
                     on_opened=pipeline.note_opened)
     tasks = TaskPlanner(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids,
@@ -99,7 +110,9 @@ async def run(conf):
             await outbox.run_once()
 
     async def on_incoming(chat_id):
-        if chat_id in pipeline.watched_ids():
+        if chat_id in pipeline.hiring_ids():
+            relay_debouncer.poke(chat_id)
+        elif chat_id in pipeline.watched_ids():
             debouncer.poke(chat_id)
 
     reader.on_incoming(on_incoming)
@@ -107,6 +120,7 @@ async def run(conf):
     async def on_outgoing(chat_id, message_id):
         if chat_id in pipeline.watched_ids():
             await pipeline.owner_wrote(chat_id, message_id)
+            learner.owner_wrote(chat_id)
 
     reader.on_outgoing(on_outgoing)
     stopped = {"code": 1}
@@ -133,6 +147,9 @@ async def run(conf):
         asyncio.ensure_future(every(HEARTBEAT_SECONDS, heartbeat, "heartbeat")),
         asyncio.ensure_future(every(OUTBOX_SECONDS, send_approved, "outbox")),
         asyncio.ensure_future(every(LEARN_SECONDS, learn, "learning")),
+        asyncio.ensure_future(every(LEARN_NOW_SECONDS, learner.mine_recent, "learning at once")),
+        asyncio.ensure_future(every(RELAY_SECONDS, relay.run_once, "Safety relay")),
+        asyncio.ensure_future(every(DIGEST_SECONDS, digest.run_once, "weekly digest")),
         asyncio.ensure_future(listen_to_owner()),
     ]
     log(f"[RA] started in mode {pipeline.settings.get('mode')}: {len(pipeline.watched_ids())} chats watched, "

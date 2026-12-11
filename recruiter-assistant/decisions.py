@@ -15,6 +15,9 @@ import protected
 ACTIONS = ("reply", "post_hiring", "ask_owner", "silent")
 SENDING_ACTIONS = ("reply", "post_hiring")
 MIN_CONFIDENCE = 70
+# The same closed list as lib/recruiterAssistant/trust.js.
+REPLY_TYPES = ("price_question", "acknowledge", "checking", "truck_year", "documents_request",
+               "money", "terms", "decline", "hiring", "other")
 
 MAX_EXTRA_ACTIONS = 5
 MAX_FORWARD_IDS = 20
@@ -45,6 +48,8 @@ CHAT_SCHEMA = {
         "actions": {"type": "array", "items": EXTRA_ACTION_SCHEMA},
         "reason": {"type": "string"},
         "confidence": {"type": "integer"},
+        # Migration 0127: what the messages are; the hub lets the simple ones go at a lower certainty.
+        "reply_type": {"type": "string", "enum": list(REPLY_TYPES)},
         # The driver's phone, when the recruiter sends it after the driver was posted to HIRING (phones.py).
         "driver_phone": {
             "type": "object",
@@ -73,7 +78,8 @@ CHAT_SCHEMA = {
             "additionalProperties": False,
         },
     },
-    "required": ["action", "messages", "actions", "reason", "confidence", "driver_phone", "hiring_post", "hiring_docs"],
+    "required": ["action", "messages", "actions", "reason", "confidence", "reply_type", "driver_phone", "hiring_post",
+                 "hiring_docs"],
     "additionalProperties": False,
 }
 
@@ -225,6 +231,8 @@ def _finalize_chat(text, max_cpm=85, max_fee_usd=0):
     # The hub sends by itself in mode "auto" only what is sure enough (the owner's setting).
     decision = {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": [],
                 "confidence": max(0, min(100, confidence))}
+    if data.get("reply_type") in REPLY_TYPES:
+        decision["reply_type"] = data["reply_type"]
     raw = data.get("driver_phone") if isinstance(data.get("driver_phone"), dict) else {}
     if str(raw.get("phone") or "").strip():
         # pipeline.py turns it into an edit of that driver's HIRING card (phones.attach); None = not a US number.

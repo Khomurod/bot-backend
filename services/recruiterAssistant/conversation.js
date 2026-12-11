@@ -254,6 +254,20 @@ async function answerStuck({ telegram = null } = {}) {
   }
 }
 
+/**
+ * A proposal nobody asked for (the weekly digest, digest.js): checked like any proposal, stored,
+ * and shown in the bot with ✅ / ✖. @returns {Promise<boolean>} whether it was proposed
+ */
+async function proposeUnasked({ text, change, telegram = null }) {
+  const settings = await settingsStore.getSettings();
+  const { proposal } = normaliseProposal(change, settings.rulesText);
+  if (!proposal) return false;
+  const row = await messagesStore.proposeUnasked(text, proposal);
+  await deliver(telegram, settings, row);
+  return true;
+}
+
 module.exports = {
+  proposeUnasked,
   PROPOSAL_PATTERN, CHOICE_PATTERN, fromOwner, choose, claimForWorker, answerFromWorker, decide, answerStuck, contextForWorker, answerText,
 };

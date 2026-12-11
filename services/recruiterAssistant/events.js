@@ -15,6 +15,8 @@ const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const approvalsStore = require('../../database/recruiterAssistant/approvals');
 const { noticeFor, sendPlan, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
+const trust = require('../../lib/recruiterAssistant/trust');
+const trustStore = require('../../database/recruiterAssistant/trust');
 const { POST_KEY, driverKey } = require('../../lib/recruiterAssistant/repeats');
 const { foldRepeatOpener, isRepeatQuestion } = require('./repeats');
 const { supersede } = require('./approvals');
@@ -23,6 +25,7 @@ const { safeSend } = require('../telegramHtml');
 const SOURCES = ['chat', 'scan', 'catch_up', 'system', 'command'];
 const OUTCOMES = ['decided', 'filtered', 'budget_reached', 'error'];
 const ACTIONS = ['reply', 'post_hiring', 'ask_owner', 'silent'];
+const RELAYS = ['approved', 'not_approved', 'question'];
 const KEY = /^[A-Za-z0-9:_-]{1,120}$/;
 const CHAT_ID = /^-?[1-9]\d{0,18}$/;
 const MESSAGE_ID = /^[1-9]\d{0,18}$/;
@@ -184,6 +187,12 @@ function cleanDraft(draft, settings = null) {
   if (key) out.driver_key = key;
   if (POST_KEY.test(String(draft.post_key || ''))) out.post_key = String(draft.post_key);
   if (draft.always_tell === true) out.always_tell = true;
+  // Migration 0127: the reply's type (the certainty it needs, lib/recruiterAssistant/trust.js), and a
+  // relay of Safety's decision (safety_relay.py). `auto_min` is never taken from the worker: the hub sets it.
+  if (trust.REPLY_TYPES.includes(draft.reply_type)) out.reply_type = draft.reply_type;
+  if (RELAYS.includes(draft.relay)) out.relay = draft.relay;
+  // A relay answers the recruiter's message that offered the driver, so it is clear which driver.
+  if (out.relay && MESSAGE_ID.test(String(draft.reply_to ?? ''))) out.reply_to = Number(draft.reply_to);
   // The owner's own command that wrote this draft (9 December 2026: "ask the rest" to a recruiter).
   const command = text(draft.command, 500);
   if (command) out.command = command;
@@ -268,6 +277,9 @@ async function showPictures(telegram, ownerTelegramId, previews) {
 async function recordWorkerEvent(body, { telegram } = {}) {
   const settings = await settingsStore.getSettings();
   const event = await foldRepeatOpener(validate(body, settings.mode, settings));
+  // A simple reply goes by itself at a lower certainty than the owner's setting (migration 0127).
+  const lower = event.draft ? trust.autoMinFor(event, settings.autoMinConfidence, await trustStore.streaks().catch(() => ({}))) : null;
+  if (lower) event.draft.auto_min = lower;
   const { inserted, event: stored } = await eventsStore.recordEvent(event);
   if (!inserted) return { inserted: false, notified: false };
   // One live draft per conversation: a newer decision about the chat retires the older drafts still waiting.

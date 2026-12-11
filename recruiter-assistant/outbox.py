@@ -107,7 +107,13 @@ class Outbox:
                 return "sent", None
             # "messages" are words INTO this chat only for a reply; a HIRING post's caption
             # travels as an action to the hiring chat, never to the recruiter.
-            if messages and item.get("action", "reply") == "reply":
+            if messages and item.get("action", "reply") == "reply" and draft.get("relay"):
+                # Safety's answer (safety_relay.py) answers no message of the chat: stale only when the
+                # owner wrote there since, and it replies to the recruiter's message about the driver.
+                if not await self._no_owner_since(chat_id, item.get("messageIds") or []):
+                    return "stale", None
+                self._note(sent, chat_id, await self.sender.reply(chat_id, messages, reply_to=draft.get("reply_to")))
+            elif messages and item.get("action", "reply") == "reply":
                 if not await self._still_current(chat_id, item.get("messageIds") or []):
                     return "stale", None
                 self._note(sent, chat_id, await self.sender.reply(chat_id, messages))
@@ -207,6 +213,10 @@ class Outbox:
         if resolved != chat_id and resolved not in self.allowed_ids():
             raise NotAllowed(f"{target} is not a chat you allowed")
         return resolved
+
+    async def _no_owner_since(self, chat_id, message_ids):
+        seen = max((int(i) for i in message_ids), default=0)
+        return not any(m.from_owner and m.id > seen for m in await self.reader.history(chat_id, 5))
 
     async def _still_current(self, chat_id, message_ids):
         answered = max((int(i) for i in message_ids), default=0)

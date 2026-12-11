@@ -246,7 +246,11 @@ chat per driver a day, and tells one "Needs you" per chat in 15 minutes. It sees
 the recruiter's photos (a CDL, a medical card, a screenshot) and turns a fitting
 driver's documents into a HIRING preview for the owner's ✅; it knows Safety's
 answer for each posted driver; religion, origin and race never count; a second
-model call checks every message before it can go out. It
+model call checks every message before it can go out. Simple replies ("checking", "got you",
+the price question) go by itself at 80% (70% after five ✅ in a row); Safety's
+#Approved / #NotApproved goes back to the recruiter by itself; the owner's
+answers are learned within minutes, his corrections are shown to the model,
+and a weekly digest proposes rules for his ✅. It
 skips a post that asks for a driver, keeps owner-operator and lease offers (not
 lease-to-own), asks the owner first before opening a recruiter he already talks
 to, and says "bro" only where the owner does; real cases are replayed before

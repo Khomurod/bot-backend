@@ -98,6 +98,18 @@ class Hub:
         # Safe to retry: the hub keeps each answer message once.
         return await self._request("POST", "/examples", {"pairs": pairs}, attempts=3)
 
+    async def hiring_source(self, card_id):
+        """Where the app built the HIRING post `card_id`: {chatId, messageIds} or None (safety_relay.py)."""
+        return (await self._request("GET", f"/hiring-source?card={int(card_id)}", attempts=2)).get("source")
+
+    async def digest(self):
+        """Whether this week's digest is due, and the week's corrections and answers (weekly.py)."""
+        return await self._request("GET", "/digest", attempts=2, timeout=60)
+
+    async def digest_done(self, week_start, patterns):
+        # Safe to retry: the hub makes each week's digest once.
+        return await self._request("POST", "/digest", {"weekStart": week_start, "patterns": patterns}, attempts=3)
+
     async def telegram_info(self, info):
         return await self._request("POST", "/telegram-info", info)
 

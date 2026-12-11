@@ -119,6 +119,10 @@ class Brain:
         text, problem = _text(response)
         return {"text": text, "problem": problem, "usage": _usage(response), "model": model}
 
+    async def structured(self, model, system, user_text, schema, effort="low"):
+        """A small JSON answer of the given shape (the Safety relay's ask, the weekly digest)."""
+        return await self._ask(model, system, user_text, schema, effort)
+
     async def command(self, model, system, user_text):
         """The owner's own words (commands.py)."""
         return await self._ask(model, system, user_text, COMMAND_SCHEMA, "medium")

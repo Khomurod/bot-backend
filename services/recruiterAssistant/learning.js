@@ -14,12 +14,16 @@
  */
 
 const learningStore = require('../../database/recruiterAssistant/learning');
+const correctionsStore = require('../../database/recruiterAssistant/corrections');
+const trustStore = require('../../database/recruiterAssistant/trust');
+const { isCorrection } = require('../../lib/recruiterAssistant/corrections');
 const { lessonsList, learnedText, lessonsPromptText, MAX_CONTEXT } = require('../../lib/recruiterAssistant/learn');
 
 const CHAT_ID = /^-?[1-9]\d{0,18}$/;
 const MESSAGE_ID = /^[1-9]\d{0,18}$/;
 const MAX_PAIRS = 200;
 const MAX_TEXT = 1000;
+const CORRECTION_DAYS = 14;
 
 /** Carry out a parsed /learn, /learn list or /forget. @returns {Promise<string>} the answer to the owner */
 async function teach(teaching, { channel, context = null, store = learningStore } = {}) {
@@ -65,18 +69,49 @@ function cleanPairs(body) {
   return out;
 }
 
-/** POST /examples: store new pairs. @returns {Promise<{added: number}>} */
-async function addFromWorker(body, store = learningStore) {
+/**
+ * Migration 0127: a pair whose chat had a draft of the app (not sent) in the hours before, and
+ * whose answer says something else, is a correction: kept for the prompt, and that simple
+ * type's trust starts again. Only answers of the last two weeks are looked at.
+ * @returns {Promise<number>} how many new corrections
+ */
+async function noteCorrections(pairs, stores = { corrections: correctionsStore, trust: trustStore }) {
+  let added = 0;
+  const since = Date.now() - CORRECTION_DAYS * 86400000;
+  for (const p of pairs) {
+    if (new Date(p.saidAt).getTime() < since) continue;
+    const before = await stores.corrections.draftBefore(p.chatId, p.saidAt);
+    if (!before || !isCorrection(before.draft.messages, p.ownerReply)) continue;
+    const isNew = await stores.corrections.add({
+      chatId: p.chatId, ownerMessageId: p.ownerMessageId, eventId: before.id, replyType: before.draft.reply_type || null,
+      saidAt: p.saidAt, situation: p.recruiterText, appDraft: before.draft.messages.join('\n'), ownerReply: p.ownerReply,
+    });
+    if (!isNew) continue;
+    added += 1;
+    if (before.draft.reply_type) await stores.trust.reset(before.draft.reply_type, 'you answered differently');
+  }
+  return added;
+}
+
+/** POST /examples: store new pairs, and the corrections among them. @returns {Promise<{added, corrections}>} */
+async function addFromWorker(body, store = learningStore, stores = undefined) {
   const pairs = cleanPairs(body);
-  return { added: pairs.length ? await store.addExamples(pairs) : 0 };
+  const added = pairs.length ? await store.addExamples(pairs) : 0;
+  let corrections = 0;
+  try {
+    corrections = pairs.length ? await noteCorrections(pairs, stores) : 0;
+  } catch (err) {
+    console.warn(`[RA] could not check for corrections (${err?.code || err?.message || 'error'})`);
+  }
+  return { added, corrections };
 }
 
 /** GET /examples: what the worker searches in, and what it must never learn from. */
 async function examplesForWorker(store = learningStore) {
-  const [examples, summary, exclude] = await Promise.all([
-    store.listExamples(), store.examplesSummary(), store.sentByAssistant(),
+  const [examples, summary, exclude, corrections] = await Promise.all([
+    store.listExamples(), store.examplesSummary(), store.sentByAssistant(), correctionsStore.list().catch(() => []),
   ]);
-  return { examples, count: summary.count, newest: summary.newest, exclude };
+  return { examples, count: summary.count, newest: summary.newest, exclude, corrections };
 }
 
 /** The messages a sent draft put in Telegram, so they are never learned from as the owner's words. */
@@ -101,5 +136,6 @@ async function overview(store = learningStore) {
 }
 
 module.exports = {
+  noteCorrections,
   teach, lessonsForWorker, addFromWorker, examplesForWorker, recordSent, overview, cleanPairs, cleanSent, ExamplesError,
 };

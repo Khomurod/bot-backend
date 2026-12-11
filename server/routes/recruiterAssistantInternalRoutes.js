@@ -22,6 +22,7 @@ const { recordWorkerEvent, WorkerEventError } = require('../../services/recruite
 const approvals = require('../../services/recruiterAssistant/approvals');
 const conversation = require('../../services/recruiterAssistant/conversation');
 const learning = require('../../services/recruiterAssistant/learning');
+const digest = require('../../services/recruiterAssistant/digest');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
@@ -181,6 +182,37 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
     } catch (err) {
       if (err instanceof learning.ExamplesError) return res.status(400).json({ error: 'invalid examples' });
       return fail(res, err, 'examples');
+    }
+  });
+
+  // Migration 0127: the weekly digest of the owner's patterns (proposals with ✅), and where the app
+  // built a HIRING post, so Safety's decision on it goes back to that chat (safety_relay.py).
+  router.get('/digest', async (req, res) => {
+    try {
+      return res.json(await digest.forWorker());
+    } catch (err) {
+      return fail(res, err, 'digest');
+    }
+  });
+
+  router.post('/digest', async (req, res) => {
+    try {
+      return res.json(await digest.fromWorker(req.body || {}, { telegram }));
+    } catch (err) {
+      if (err.statusCode === 400) return res.status(400).json({ error: 'invalid digest' });
+      return fail(res, err, 'digest');
+    }
+  });
+
+  router.get('/hiring-source', async (req, res) => {
+    const card = String(req.query.card || '');
+    if (!/^[1-9]\d{0,18}$/.test(card)) return res.status(400).json({ error: 'invalid card' });
+    try {
+      const settings = await settingsStore.getSettings();
+      if (!settings.hiringChatId) return res.json({ source: null });
+      return res.json({ source: await eventsStore.hiringSource(settings.hiringChatId, card) });
+    } catch (err) {
+      return fail(res, err, 'hiring source');
     }
   });
 
