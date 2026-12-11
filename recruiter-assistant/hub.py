@@ -5,6 +5,7 @@ cursors and decisions go through /api/internal/recruiter-assistant/* on
 127.0.0.1, with the token the hub generated when it spawned this process.
 Standard library only (urllib in a thread), so nothing here needs installing.
 """
+import base64
 import asyncio
 import json
 import urllib.error
@@ -107,6 +108,22 @@ class Hub:
         hub moves each draft once, and only for the owner's message being answered now."""
         body = {"ownerMessageId": str(owner_message_id), "op": op, "ids": [str(i) for i in ids], "messages": list(messages)}
         return await self._request("POST", "/drafts", body)
+
+    async def upload_file(self, upload_id, n):
+        """One photo the owner gave it ({mime, data: bytes}, memory only), or None when it is gone."""
+        try:
+            got = await self._request("GET", f"/uploads/{upload_id}/{int(n)}", attempts=2, timeout=60)
+        except HubError as err:
+            if "404" in str(err):
+                return None
+            raise
+        return {"mime": got["mime"], "data": base64.b64decode(got["data"])}
+
+    async def upload_asking(self, upload_id):
+        return await self._request("POST", f"/uploads/{upload_id}/asking", {})
+
+    async def upload_drop(self, upload_id):
+        return await self._request("POST", f"/uploads/{upload_id}/drop", {})
 
     async def report(self):
         """The day so far: sent, waiting for ✅, "Needs you", HIRING posts, Safety's answers (lookup.py)."""

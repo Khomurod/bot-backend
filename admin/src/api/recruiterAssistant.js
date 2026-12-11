@@ -55,6 +55,18 @@ export function sendRecruiterAssistantChat(text) {
   return call(`${BASE}/chat`, { method: 'POST', headers: JSON_HEADERS(), body: JSON.stringify({ text }) });
 }
 
+/**
+ * Photos of a driver's CDL and medical card, with a few words ("send to hiring, from April"), to post
+ * the driver to HIRING. Kept in the server's memory only. No Content-Type header: the browser sets it,
+ * with the boundary, for FormData.
+ */
+export function sendRecruiterAssistantPhotos(text, files) {
+  const form = new FormData();
+  form.append('text', text || '');
+  for (const f of files || []) form.append('photos', f);
+  return call(`${BASE}/chat/photos`, { method: 'POST', headers: getHeaders(), body: form });
+}
+
 /** ✅ / ✖ on a change the assistant proposed. */
 export function decideRecruiterAssistantProposal(id, approve) {
   return call(`${BASE}/chat/${id}/decide`, { method: 'POST', headers: JSON_HEADERS(), body: JSON.stringify({ approve }) });

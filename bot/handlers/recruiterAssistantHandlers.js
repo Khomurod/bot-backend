@@ -18,6 +18,11 @@ const conversationService = require('../../services/recruiterAssistant/conversat
 const settingsStore = require('../../database/recruiterAssistant/settings');
 const { withStatus } = require('../../lib/recruiterAssistant/messages');
 const { parseTeaching } = require('../../lib/recruiterAssistant/learn');
+const uploadStore = require('../../services/recruiterAssistant/uploads');
+
+// Photos sent together arrive one by one: an album is gathered for this long, then handed on as one.
+const ALBUM_MS = 1500;
+const IMAGE_FILE = /^image\/(?:jpeg|png)$/;
 
 /** The bot's own message the owner answered (a draft notice), kept with a lesson. */
 function repliedBotText(ctx) {
@@ -29,7 +34,48 @@ function repliedBotText(ctx) {
 
 function registerRecruiterAssistantHandlers(bot, {
   control = ownerControl, approvals = approvalService, conversation = conversationService, settings = settingsStore,
+  uploads = uploadStore, albumMs = ALBUM_MS,
 } = {}) {
+  // 11 December 2026: CDL and medical card photos the owner sends to post a driver to HIRING
+  // (uploads.js: kept as Telegram file ids in memory, never in the database). Only from the owner,
+  // in the private chat; anyone else's photo falls through untouched.
+  const albums = new Map();
+  const handOn = async (key) => {
+    const album = albums.get(key);
+    albums.delete(key);
+    try {
+      const id = uploads.create(album.files);
+      await conversation.fromOwner({ channel: 'bot', text: album.caption, upload: id, telegram: album.telegram });
+    } catch (err) {
+      console.error('[RA] owner photos failed:', err?.code || err?.message || String(err));
+      await album.telegram.sendMessage(album.chatId, `Those photos were not taken: ${err?.statusCode === 400 ? err.message : 'something went wrong'}.`)
+        .catch(() => {});
+    }
+  };
+  bot.on(['photo', 'document'], async (ctx, next) => {
+    const m = ctx.message || {};
+    if (ctx.chat?.type !== 'private') return next();
+    const doc = m.document && IMAGE_FILE.test(m.document.mime_type || '') ? m.document : null;
+    const fileId = m.photo?.length ? m.photo[m.photo.length - 1].file_id : doc?.file_id;
+    if (!fileId) return next();
+    try {
+      const s = await settings.getSettings();
+      if (!s.ownerTelegramId || !s.ownerVerifiedAt || String(ctx.from?.id) !== String(s.ownerTelegramId)) return next();
+    } catch (err) {
+      console.error('[RA] owner photos: settings unreadable:', err?.code || err?.message || String(err));
+      return next();
+    }
+    const key = m.media_group_id ? `album:${m.media_group_id}` : `one:${m.message_id}`;
+    const album = albums.get(key) || { files: [], caption: '', telegram: ctx.telegram, chatId: ctx.chat.id };
+    album.files.push({ fileId, mime: doc ? doc.mime_type : 'image/jpeg' });
+    if (m.caption) album.caption = m.caption;
+    clearTimeout(album.timer);
+    album.timer = setTimeout(() => { handOn(key).catch(() => {}); }, albumMs);
+    album.timer.unref?.();
+    albums.set(key, album);
+    return undefined;
+  });
+
   bot.command('recruiter', async (ctx) => {
     try {
       const out = await control.statusFor({ telegramUserId: ctx.from?.id, chatType: ctx.chat?.type });

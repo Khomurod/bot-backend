@@ -8,7 +8,7 @@ change from a closed list (several settings and rules edits together, one ✅).
 The hub checks it again and applies it only after the owner's ✅; nothing here
 changes anything by itself. A question that needs a look in the chats or HIRING
 goes to lookup.py, which only reads; words on waiting drafts or on messages the
-app sent go to owner_acts.py. A command to act in
+app sent go to owner_acts.py; photos the owner sends go to photo_post.py. A command to act in
 Telegram (post a driver to HIRING, or write to a recruiter) is handed to
 tasks.py, which plans it and shows the owner a preview with ✅.
 
@@ -170,12 +170,13 @@ def parse(text):
 
 class Commander:
     def __init__(self, brain, hub, settings_of, *, clock=schedule.utcnow, log=print, new_key=None, tasks=None,
-                 lookup=None, acts=None):
+                 lookup=None, acts=None, photos=None):
         self.brain = brain
         self.hub = hub
         self.tasks = tasks
         self.lookup = lookup
         self.acts = acts
+        self.photos = photos
         self.settings_of = settings_of
         self.clock = clock
         self.log = log
@@ -192,6 +193,10 @@ class Commander:
 
     async def _answer(self, context, message):
         settings = self.settings_of()
+        if message.get("upload") and self.photos:
+            # Photos the owner gave it to post to HIRING (photo_post.py), or his answer about whom from.
+            text, choices = await self.photos.run(message, context)
+            return text, {"kind": "none"}, choices
         spent = float(context.get("spentTodayUsd") or 0)
         if pricing.budget_left(spent, settings.get("dailyBudgetUsd")) <= 0:
             return ("The daily limit is reached, so I cannot think about this until tomorrow. "

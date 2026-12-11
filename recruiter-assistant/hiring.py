@@ -179,3 +179,53 @@ def build(plan, *, messages, person, source, destination, settings, year=None):
         "recruiter": {"id": int(person["id"]), "name": person.get("name") or "", "username": person.get("username") or ""},
         "driver": driver,
     }
+
+
+UPLOAD_KINDS = {"cdl_front": "CDL front", "cdl_back": "CDL back", "med_card": "med card"}
+DEFAULT_CPM = 80
+
+
+def years_since(issued, today):
+    """Full years from a CDL-A original issue date ("YYYY-MM-DD") to today; 0 when it cannot be read."""
+    try:
+        y, m, d = (int(x) for x in str(issued or "").split("-"))
+        return today.year - y - ((today.month, today.day) < (m, d))
+    except (TypeError, ValueError):
+        return 0
+
+
+def build_upload(reading, *, upload_id, order, person, source, destination, settings, today=None):
+    """Photos the owner gave the assistant himself (11 December 2026) → the post to show him, or Refused.
+
+    reading: what the model read from the photos and the owner's words (photo_post.py). order: the
+    photos to post, as (index, kind), CDL front first. The same template and checks as build(): pay
+    the owner did not give is the standard 80 CPM; the years come from the CDL-A original issue date;
+    automatic-only is fine; the birth year only checks the age limit.
+    """
+    today = today or datetime.now(timezone.utc).date()
+    cdl_class = str(reading.get("cdl_class") or "").strip().upper()
+    if cdl_class and not cdl_class.startswith("A"):
+        raise Refused(f"the CDL is class {cdl_class[:3]}: we hire CDL-A only")
+    if not order or order[0][1] != "cdl_front":
+        raise Refused("I could not see the front of the CDL in the photos")
+    driver = f"{_name(reading.get('last_name'), 'last name')} {_name(reading.get('first_name'), 'first name')}"
+    years = years_since(reading.get("cdl_a_original_issue"), today)
+    if not years:
+        raise Refused("the CDL-A original issue date could not be read: send a clearer photo of the CDL")
+    years = _years(years, settings.get("minExperienceYears"))
+    pay = _pay({"cpm": reading.get("cpm") or DEFAULT_CPM, "percent": 0}, settings)
+    _age_ok(reading.get("birth_year"), settings.get("maxDriverAge"), today.year)
+    return {
+        "to": int(destination["id"]),
+        "toTitle": destination.get("title") or "",
+        "from_chat": int(source["id"]),
+        "fromTitle": source.get("title") or "",
+        "fromUsername": source.get("username") or "",
+        "groups": [],
+        "upload": {"id": upload_id, "order": [n for n, _ in order], "kinds": [UPLOAD_KINDS[k] for _, k in order]},
+        "caption": caption_html(driver, pay, years, profile_link(person)),
+        "captionText": caption_text(driver, pay, years),
+        "tag": " ".join(str(settings.get("hiringTagText") or "").split()),
+        "recruiter": {"id": int(person["id"]), "name": person.get("name") or "", "username": person.get("username") or ""},
+        "driver": driver,
+    }

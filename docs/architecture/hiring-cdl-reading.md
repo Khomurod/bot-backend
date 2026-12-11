@@ -25,6 +25,12 @@ for this).
 | The name | The post names one driver for certain → the CDL's first and last name must be that name (one letter of tolerance in words of five letters or more); a mismatch writes nothing. The post names nobody → the CDL's name may be used to create the candidate, and the card says "name read from the CDL". |
 | Never in Wenze, never in Telegram | No CDL value is stored in Wenze's database, logged, posted in Telegram or kept in error text. The driver's card shows counts ("CDL read (Claude): 9 items written to Bitrix, 3 in a comment") or the reason it was not read. |
 
+Since 11 December 2026 the Recruiter Assistant also reads CDL and medical card photos the owner
+gives it himself, to post a driver to HIRING (`recruiter-assistant-talk.md` → Photos to HIRING):
+the same rule holds there. The photos stay in memory only and go when the post is done with; the
+birth year only checks the age limit; no CDL number, date of birth or address is stored, logged or
+put in a notice.
+
 ## The rules
 
 1. **A person's tag, a post with photos.** The step runs only in a read a

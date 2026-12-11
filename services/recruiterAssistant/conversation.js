@@ -29,6 +29,7 @@ const { safeSend } = require('../telegramHtml');
 const workerService = require('./worker');
 const learning = require('./learning');
 const ownerActs = require('./ownerActs');
+const uploads = require('./uploads');
 
 const PROPOSAL_PATTERN = /^rasp:(\d{1,18}):([yn])$/;
 const MAX_WAIT_SECONDS = 25;
@@ -88,11 +89,13 @@ async function deliver(telegram, settings, row) {
  * answered in the bot (a draft), kept with a lesson so it is clear what it was about.
  * @returns the stored message (and the answer, when it is given here at once).
  */
-async function fromOwner({ channel, text, context = null, telegram = null, worker = workerService }) {
-  const clean = String(text || '').trim();
+async function fromOwner({ channel, text, context = null, telegram = null, worker = workerService, upload = null }) {
+  const clean = String(text || '').trim() || (upload ? 'send to hiring' : '');
   if (!clean) return null;
   const message = await messagesStore.addOwnerMessage(channel, clean, context);
   const teaching = parseTeaching(clean);
+  // 11 December 2026: photos the owner gave it (uploads.js, memory only), or his answer to "who is it from?".
+  if (!teaching) uploads.link(message.id, upload);
   if (teaching) {
     // Answered here either way: a lesson that could not be saved must not reach the model as words.
     let words;
@@ -171,7 +174,10 @@ async function claimForWorker({ wait = 0 } = {}) {
     messages = await messagesStore.claimPending(3);
   }
   if (!messages.length) return { messages: [] };
-  return { messages: messages.map((m) => ({ id: m.id, text: m.text, channel: m.channel, context: m.context })), context: await contextForWorker() };
+  return {
+    messages: messages.map((m) => ({ id: m.id, text: m.text, channel: m.channel, context: m.context, upload: uploads.forMessage(m.id) })),
+    context: await contextForWorker(),
+  };
 }
 
 /** The worker's answer. A proposal that fails the checks is dropped and the reason added to the words. */

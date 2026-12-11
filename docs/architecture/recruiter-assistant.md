@@ -37,8 +37,8 @@ see the owner's private chats. So the feature logs in as the owner's account
 
 Only `recruiter-assistant/sender.py`
 can write to Telegram, and only these things: send a text message (also as a
-reply to one message), forward messages, send an album of photos or files that
-are already in Telegram (by reference, never downloaded; the owner's HIRING
+reply to one message), forward messages, send an album of photos already in
+Telegram (by reference) or that the owner gave it (from memory; the owner's HIRING
 command), mark a chat unread, an edit adding a driver's phone to the owner's own
 HIRING card (below), and an edit or a delete of a message the app itself sent, on
 ✅ under its preview (`recruiter-assistant-talk.md`). Nothing else is edited,

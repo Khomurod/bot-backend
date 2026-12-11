@@ -1,7 +1,8 @@
 # Recruiter Assistant: more in "Talk to the assistant" (11 December 2026)
 
 Four abilities the owner asked for on 11 December 2026: several changes at once, drafts handled by
-words, questions answered by reading, and fixing or deleting what the app sent.
+words, questions answered by reading, and fixing or deleting what the app sent; and a fifth the same
+day: photos given to the assistant become a HIRING post.
 
 **Read with [`recruiter-assistant.md`](recruiter-assistant.md) → Talking to the assistant.** The owner
 writes in the "Talk to the assistant" box on the settings page or in plain words to the Wenze bot
@@ -68,10 +69,39 @@ writes in the "Talk to the assistant" box on the settings page or in plain words
   allows `edit_message` and `delete_messages` only inside `add_phone`, `edit_sent` and `delete_sent`,
   with `edit_sent` and `delete_sent` called only from the outbox's `_fix_sent`.
 
+## Photos to HIRING (`services/recruiterAssistant/uploads.js`, `recruiter-assistant/photo_post.py`)
+
+- The owner, 11 December 2026: CDL and medical card photos also come by email or Facebook. He sends
+  them to the Wenze bot in his private chat (only `owner_telegram_id`; an album is gathered into one)
+  or attaches them in "Talk to the assistant" on the page (JPG or PNG, at most 6 of 10 MB), with a
+  few words: "send to hiring, from April". Voice is not taken.
+- **Memory only** (`hiring-cdl-reading.md`): the hub keeps the pictures in memory (a photo sent to
+  the bot as its Telegram file id, read when needed), never in the database, a file or a log, until
+  the post is sent, skipped, expired or refused, and at most two hours; a restart forgets them and the
+  owner is told to send them again. The worker reads them into memory too.
+- The model (Opus) reads the photos and the owner's words: the name, the CDL class, the CDL-A
+  original issue date, the restrictions, the medical card's expiry, which photo is which, the
+  recruiter he named and any pay he gave. The birth year only checks the age limit; no licence
+  number, date of birth or address is asked for, kept or shown.
+- Checked in code (`hiring.build_upload`): CDL-A, the minimum years (from the original issue date),
+  the age limit; automatic-only is fine; pay not given is the standard 80 CPM (never above the
+  ceiling). Photos go as one album in the order CDL front, CDL back, medical card; any other photo is
+  left out and the preview says so. No CDL front: nothing is posted.
+- The referral link is the recruiter the owner named, found among the private chats the app reads
+  (current @username); a group is never the referral, and no link is made up. No name, or one that
+  fits no chat: the owner is asked, and his next words (within an hour) carry on with the same photos;
+  several chats fit: he picks one with a button.
+- One post per driver: a name already on one of the owner's HIRING cards is said ("already in HIRING
+  (#id, date)") and nothing is posted.
+- The preview shows the photos and the exact caption with ✅ (in every mode); the outbox then posts
+  the album from the owner's account and his tag under it ("please check his mvr and psp …"). The
+  post's source is the recruiter's chat, so the Safety relay finds it (`hub /hiring-source`).
+
 ## Tests
 
 `tests/recruiterAssistantTalk.test.js`, `tests/recruiterAssistantReportPg.test.js`,
 `tests/recruiterAssistantConversation.test.js`, `recruiter-assistant/test_lookup.py`,
 `admin/src/pages/settings/RecruiterAssistantTab.test.jsx` (the page lists every item of a proposal),
 `tests/recruiterAssistantOwnerActs.test.js`, `tests/recruiterAssistantOwnerActsPg.test.js`,
-`recruiter-assistant/test_owner_acts.py`, `recruiter-assistant/test_read_only.py`.
+`recruiter-assistant/test_owner_acts.py`, `recruiter-assistant/test_read_only.py`,
+`tests/recruiterAssistantPhotos.test.js`, `recruiter-assistant/test_photo_post.py`.

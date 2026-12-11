@@ -20,6 +20,7 @@ vi.mock("../../api", () => ({
   refreshRecruiterAssistantTelegram: vi.fn(),
   getRecruiterAssistantChat: vi.fn(),
   sendRecruiterAssistantChat: vi.fn(),
+  sendRecruiterAssistantPhotos: vi.fn(),
   decideRecruiterAssistantProposal: vi.fn(),
   removeRecruiterAssistantLesson: vi.fn(),
   chooseRecruiterAssistantChoice: vi.fn(),
@@ -187,6 +188,22 @@ test("several changes in one proposal are listed, with one ✅ for all", async (
   expect(await screen.findByText(/new standing order: Small pets are OK\./)).toBeTruthy();
   expect(screen.getByText(/"500 miles is fine" becomes "500 miles is a no"/)).toBeTruthy();
   expect(screen.getByText(/One ✅ applies all 4/)).toBeTruthy();
+});
+
+test("photos for HIRING are attached and sent with the words", async () => {
+  api.sendRecruiterAssistantPhotos.mockResolvedValue({ running: true, messages: [
+    { id: "1", role: "owner", text: "send to hiring, from April", status: "pending" },
+  ] });
+  render(<RecruiterAssistantTab />);
+  const box = await screen.findByLabelText(/Message to the assistant/i);
+  const front = new File(["a"], "front.jpg", { type: "image/jpeg" });
+  const back = new File(["b"], "back.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText(/Photos for HIRING/i), { target: { files: [front, back] } });
+  expect(screen.getByText(/2 photo\(s\): front\.jpg, back\.jpg/)).toBeTruthy();
+  fireEvent.change(box, { target: { value: "send to hiring, from April" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+  await waitFor(() => expect(api.sendRecruiterAssistantPhotos).toHaveBeenCalledWith("send to hiring, from April", [front, back]));
+  expect(api.sendRecruiterAssistantChat).not.toHaveBeenCalledWith("send to hiring, from April");
 });
 
 test("a contact is added by name and Telegram id, and saved as a list", async () => {
