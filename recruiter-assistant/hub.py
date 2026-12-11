@@ -102,6 +102,12 @@ class Hub:
         """Where the app built the HIRING post `card_id`: {chatId, messageIds} or None (safety_relay.py)."""
         return (await self._request("GET", f"/hiring-source?card={int(card_id)}", attempts=2)).get("source")
 
+    async def owner_drafts(self, owner_message_id, op, ids, messages=()):
+        """The owner's words on waiting drafts (owner_acts.py): send, skip or edit-and-send. Not retried: the
+        hub moves each draft once, and only for the owner's message being answered now."""
+        body = {"ownerMessageId": str(owner_message_id), "op": op, "ids": [str(i) for i in ids], "messages": list(messages)}
+        return await self._request("POST", "/drafts", body)
+
     async def report(self):
         """The day so far: sent, waiting for ✅, "Needs you", HIRING posts, Safety's answers (lookup.py)."""
         return await self._request("GET", "/report", attempts=2)

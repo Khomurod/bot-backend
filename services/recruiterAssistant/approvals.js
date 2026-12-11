@@ -34,7 +34,7 @@ async function tellOutcome(telegram, event) {
   if (!telegram || !event?.ownerChatId || !event?.ownerMessageId) return;
   const settings = await settingsStore.getSettings().catch(() => ({}));
   const notice = noticeFor(event, { autoMinConfidence: settings.autoMinConfidence });
-  const text = withStatus(notice || 'Recruiter Assistant', event.status, event.sendError);
+  const text = withStatus(notice || 'Recruiter Assistant', event.status, event.sendError, event.action);
   try {
     await telegram.editMessageText(event.ownerChatId, event.ownerMessageId, undefined, text);
   } catch (err) {
@@ -149,5 +149,5 @@ async function reportFromWorker(id, { outcome, error, sent } = {}, { telegram } 
 }
 
 module.exports = {
-  CALLBACK_PATTERN, press, claimForWorker, reportFromWorker, tellOutcome, supersede,
+  CALLBACK_PATTERN, press, claimForWorker, reportFromWorker, tellOutcome, supersede, countTrust,
 };

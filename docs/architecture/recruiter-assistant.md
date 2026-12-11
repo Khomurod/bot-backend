@@ -36,12 +36,13 @@ see the owner's private chats. So the feature logs in as the owner's account
 | 4 | `auto` | Sends by itself what the model is at least `auto_min_confidence`% sure of (default 85), within the hard limits below; everything else waits for ✅ as in `ask` (below). |
 
 Only `recruiter-assistant/sender.py`
-can write to Telegram, and only five things: send a text message (also as a
+can write to Telegram, and only these things: send a text message (also as a
 reply to one message), forward messages, send an album of photos or files that
 are already in Telegram (by reference, never downloaded; the owner's HIRING
-command), mark a chat unread, and one edit: a driver's phone added as one line
-to the owner's own HIRING card (below). Nothing in the worker can delete, pin
-or read-acknowledge a message or edit anything else, and only the outbox calls the sender
+command), mark a chat unread, an edit adding a driver's phone to the owner's own
+HIRING card (below), and an edit or a delete of a message the app itself sent, on
+✅ under its preview (`recruiter-assistant-talk.md`). Nothing else is edited,
+deleted, pinned or read-acknowledged; only the outbox calls the sender
 (`recruiter-assistant/test_read_only.py` scans the source for all of it).
 
 ## The shape: hands in Python, settings and records in the hub

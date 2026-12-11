@@ -23,6 +23,9 @@ owner's hourly cap):
   is never retried by itself: the owner decides again.
 - The report lists every message it put in Telegram, even when a later step
   failed, so learning (learner.py) never takes them for the owner's own words.
+- The owner's word to edit or delete a message the app sent (owner_acts.py, 11
+  December 2026), after ✅ on its preview: only in a chat the owner allowed;
+  sender.py reads the message again first.
 - The owner's HIRING command (tasks.py, hiring.py): the album (by reference),
   then the owner's tag as a reply under it. When Telegram gives no answer, the
   HIRING chat is read again before anything is said: a post that is there
@@ -78,6 +81,8 @@ class Outbox:
         draft = item.get("draft") or {}
         if draft.get("hiring"):
             return await self._send_hiring(draft["hiring"], sent)
+        if item.get("action") in ("edit_sent", "delete_sent"):
+            return await self._fix_sent(item, draft, sent)
         messages = [m for m in draft.get("messages") or [] if str(m).strip()]
         actions = draft.get("actions") or []
         if item.get("action", "reply") != "reply":
@@ -140,6 +145,27 @@ class Outbox:
         except Exception as err:  # noqa: BLE001 - reported to the owner in words, never retried
             self.log(f"[RA] sending draft {item.get('id')} failed at {step}: {type(err).__name__}")
             return "failed", f"{step}: Telegram refused it ({type(err).__name__})"
+
+    async def _fix_sent(self, item, draft, sent):
+        """Edit or delete a message the app sent (the hub checked that it did), as the preview showed."""
+        chat_id = int(item["chatId"])
+        if chat_id not in self.allowed_ids():
+            return "failed", "that chat is not one you allowed"
+        ids = [int(i) for i in draft.get("sent_ids") or []]
+        try:
+            if item["action"] == "edit_sent":
+                new = (draft.get("messages") or [""])[0]
+                if len(ids) != 1 or not str(new).strip():
+                    return "failed", "nothing to edit"
+                self._note(sent, chat_id, await self.sender.edit_sent(chat_id, ids[0], new, (draft.get("old") or [""])[0]))
+            else:
+                await self.sender.delete_sent(chat_id, ids)
+            return "sent", None
+        except SendError as err:
+            return "failed", str(err)
+        except Exception as err:  # noqa: BLE001 - e.g. Telegram's 48 hours to edit are over
+            self.log(f"[RA] fixing message(s) in {chat_id} failed: {type(err).__name__}")
+            return "failed", f"Telegram refused it ({type(err).__name__})"
 
     async def _send_hiring(self, post, sent):
         to, source = int(post["to"]), int(post["from_chat"])
