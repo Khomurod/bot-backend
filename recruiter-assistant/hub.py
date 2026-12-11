@@ -110,6 +110,14 @@ class Hub:
         # Safe to retry: the hub makes each week's digest once.
         return await self._request("POST", "/digest", {"weekStart": week_start, "patterns": patterns}, attempts=3)
 
+    async def replay_job(self):
+        """A paid replay a super admin queued (live_replay.py): {job: {...}} or {job: None}."""
+        return await self._request("GET", "/replay", attempts=2, timeout=60)
+
+    async def replay_done(self, replay_id, results, cost_usd, error=None):
+        body = {"results": results, "costUsd": round(float(cost_usd), 4), "error": error}
+        return await self._request("POST", f"/replay/{int(replay_id)}", body, attempts=3, timeout=60)
+
     async def telegram_info(self, info):
         return await self._request("POST", "/telegram-info", info)
 

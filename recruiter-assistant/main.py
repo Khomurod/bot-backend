@@ -32,6 +32,8 @@ LEARN_NOW_SECONDS = 600
 RELAY_SETTLE_SECONDS = 20
 RELAY_SECONDS = 300
 DIGEST_SECONDS = 3 * 3600
+# Migration 0128: a paid replay a super admin queued is picked up within a minute.
+REPLAY_SECONDS = 60
 
 
 def log(message):
@@ -66,6 +68,7 @@ async def run(conf):
     from learner import Learner
     from outbox import Outbox
     from sender import Sender
+    from live_replay import ReplayRunner
     from safety_relay import SafetyRelay
     from tasks import TaskPlanner
     from weekly import Digest
@@ -89,6 +92,7 @@ async def run(conf):
     relay = SafetyRelay(pipeline)
     relay_debouncer = Debouncer(RELAY_SETTLE_SECONDS, lambda _chat_id: relay.run_once(), log=log)
     digest = Digest(brain, hub, charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
+    replay = ReplayRunner(pipeline)
     outbox = Outbox(reader, Sender(reader.client), hub, log=log, allowed_ids=pipeline.allowed_ids,
                     on_opened=pipeline.note_opened)
     tasks = TaskPlanner(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids,
@@ -150,6 +154,7 @@ async def run(conf):
         asyncio.ensure_future(every(LEARN_NOW_SECONDS, learner.mine_recent, "learning at once")),
         asyncio.ensure_future(every(RELAY_SECONDS, relay.run_once, "Safety relay")),
         asyncio.ensure_future(every(DIGEST_SECONDS, digest.run_once, "weekly digest")),
+        asyncio.ensure_future(every(REPLAY_SECONDS, replay.run_once, "replay")),
         asyncio.ensure_future(listen_to_owner()),
     ]
     log(f"[RA] started in mode {pipeline.settings.get('mode')}: {len(pipeline.watched_ids())} chats watched, "

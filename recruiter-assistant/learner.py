@@ -124,7 +124,7 @@ class Learner:
             # Not what the model already sees in this chat's own history.
             return not (str(e.get("chatId")) == str(chat_id) and int(e.get("ownerMessageId") or 0) >= oldest)
 
-        return (prompts.corrections_text(self.corrections.top(query, SHOWN_CORRECTIONS))
+        return (prompts.corrections_text(self.corrections.top(query, SHOWN_CORRECTIONS, keep))
                 + prompts.examples_text(self.index.top(query, SHOWN, keep)))
 
 
