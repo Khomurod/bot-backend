@@ -28,14 +28,13 @@ import uuid
 
 import guards
 import hiring
+import hiring_post
 import pricing
 import prompts
 
 MODEL = "claude-opus-5-5"
 MAX_ROUNDS = 8
 READ_LIMIT = 50
-PREVIEW_BYTES = 80_000
-PREVIEW_TOTAL = 600_000
 DOCUMENT_BYTES = 3_000_000
 DOCUMENTS_PER_LOOK = 3
 MAX_MESSAGE = 300
@@ -284,26 +283,13 @@ class TaskPlanner:
                                      "choices": None}, spent)
         try:
             source_id = self._readable(plan.get("source_chat_id"))
-            ids = [int(i) for i in plan.get("message_ids") or []][: hiring.MAX_ITEMS + 1]
-            messages = await self.reader.by_ids(source_id, ids) if ids else []
-            person = await self.reader.person(plan.get("recruiter_user_id"))
-            source = await self.reader.chat_brief(source_id)
-            destination = await self.reader.chat_brief(int(settings["hiringChatId"]))
-            post = hiring.build(plan, messages=messages, person=person, source=source,
-                                destination=destination, settings=settings)
+            post, source = await hiring_post.build(self.reader, settings, plan, source_id, plan.get("recruiter_user_id"))
         except hiring.Refused as err:
             return await self._done({"text": f"I did not prepare the post: {err}.", "choices": None}, spent)
         except Exception as err:  # noqa: BLE001 - a chat or account that cannot be read is said, not guessed
             return await self._done({"text": f"I could not prepare the post ({type(err).__name__}: {err}).", "choices": None}, spent)
-        previews = await self._previews(source_id, [i for g in post["groups"] for i in g])
-        event = {
-            "eventKey": uuid.uuid4().hex, "source": "command", "chatId": str(source_id),
-            "chatTitle": source.get("title"), "messageIds": [str(i) for g in post["groups"] for i in g],
-            "outcome": "decided", "action": "post_hiring",
-            "draft": {"hiring": post, "command": str(command)[:500]},
-            "reason": str(plan.get("summary") or "")[:500], "model": MODEL, "costUsd": round(spent, 5),
-            "previews": previews,
-        }
+        event = await hiring_post.event(self.reader, post, source, source_kind="command", command=command,
+                                        reason=plan.get("summary"), model=MODEL, cost=spent)
         try:
             result = await self.hub.record(event)
         except Exception as err:  # noqa: BLE001 - e.g. the HIRING chat on the page changed meanwhile
@@ -314,18 +300,6 @@ class TaskPlanner:
             return {"text": "The post is ready: the preview is in the Wenze bot. Press ✅ there to post it.", "choices": None}
         return {"text": "I prepared the post, but the preview could not be sent to you in the Wenze bot, so nothing will be posted.",
                 "choices": None}
-
-    async def _previews(self, chat_id, ids):
-        out, total = [], 0
-        for message_id in ids:
-            try:
-                data = await self.reader.thumbnail(chat_id, message_id, PREVIEW_BYTES)
-            except Exception:  # noqa: BLE001 - a missing picture leaves the number in the preview
-                data = None
-            if data and total + len(data) <= PREVIEW_TOTAL:
-                total += len(data)
-                out.append({"messageId": int(message_id), "jpeg": base64.b64encode(data).decode("ascii")})
-        return out
 
     async def _done(self, outcome, spent):
         if spent:

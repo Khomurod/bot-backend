@@ -10,6 +10,7 @@ import json
 
 import guards
 import phones
+import protected
 
 ACTIONS = ("reply", "post_hiring", "ask_owner", "silent")
 SENDING_ACTIONS = ("reply", "post_hiring")
@@ -51,8 +52,28 @@ CHAT_SCHEMA = {
             "required": ["phone", "driver"],
             "additionalProperties": False,
         },
+        # The driver's documents arrived and he fits: the program builds the HIRING post (hiring_post.py, a preview
+        # with the owner's ✅); documents that arrive later for a driver already posted go under his post.
+        "hiring_post": {
+            "type": "object",
+            "properties": {
+                "post": {"type": "boolean"}, "last_name": {"type": "string"}, "first_name": {"type": "string"},
+                "birth_year": {"type": "integer"}, "years_of_experience": {"type": "number"},
+                "cpm": {"type": "integer"}, "percent": {"type": "integer"},
+                "message_ids": {"type": "array", "items": {"type": "integer"}},
+            },
+            "required": ["post", "last_name", "first_name", "birth_year", "years_of_experience", "cpm", "percent",
+                         "message_ids"],
+            "additionalProperties": False,
+        },
+        "hiring_docs": {
+            "type": "object",
+            "properties": {"driver": {"type": "string"}, "message_ids": {"type": "array", "items": {"type": "integer"}}},
+            "required": ["driver", "message_ids"],
+            "additionalProperties": False,
+        },
     },
-    "required": ["action", "messages", "actions", "reason", "confidence", "driver_phone"],
+    "required": ["action", "messages", "actions", "reason", "confidence", "driver_phone", "hiring_post", "hiring_docs"],
     "additionalProperties": False,
 }
 
@@ -152,8 +173,28 @@ def _confidence(item):
         return 0
 
 
+HIRING_FIELDS = ("last_name", "first_name", "birth_year", "years_of_experience", "cpm", "percent", "message_ids")
+
+
 def finalize_chat(text, max_cpm=85, max_fee_usd=0):
-    """The decision to record for a conversation, from the model's raw text."""
+    """The decision to record for a conversation, from the model's raw text, with the HIRING post or the
+    later documents it proposes (never recorded as they are: pipeline.py hands them to hiring_post.py)."""
+    decision = _finalize_chat(text, max_cpm, max_fee_usd)
+    try:
+        data = _load(text)
+    except ParseError:
+        return decision
+    plan = data.get("hiring_post") if isinstance(data.get("hiring_post"), dict) else {}
+    if plan.get("post") is True and plan.get("message_ids"):
+        decision["hiring_post"] = {k: plan.get(k) for k in HIRING_FIELDS}
+    docs = data.get("hiring_docs") if isinstance(data.get("hiring_docs"), dict) else {}
+    ids = [i for i in (docs.get("message_ids") or []) if isinstance(i, int) and i > 0][:10]
+    if ids and str(docs.get("driver") or "").strip():
+        decision["hiring_docs"] = {"driver": str(docs["driver"]).strip()[:90], "message_ids": ids}
+    return decision
+
+
+def _finalize_chat(text, max_cpm=85, max_fee_usd=0):
     try:
         data = _load(text)
     except ParseError as err:
@@ -218,7 +259,8 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
         seen.add(message_id)
         messages = _strings(item.get("messages"))
         reason = str(item.get("reason") or "").strip()[:500]
-        outside = [o[:100] for o in _strings(item.get("outside_rules"))[:MAX_FLAGS]]
+        # Religion, national origin, race and skin colour never count (protected.py, 11 December 2026).
+        outside = [o[:100] for o in protected.without_protected(_strings(item.get("outside_rules")))[:MAX_FLAGS]]
         held = guards.problems(messages, max_cpm=max_cpm, max_fee_usd=max_fee_usd)
         if held:
             match = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages)
@@ -234,7 +276,7 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
                 # Not offered to the owner (8 December 2026: openings at 30% and 55% were offered):
                 # under MIN_CONFIDENCE a post is counted, not written to.
                 match["unsure"] = True
-        flags = [f[:100] for f in _strings(item.get("red_flags"))[:MAX_FLAGS]]
+        flags = [f[:100] for f in protected.without_protected(_strings(item.get("red_flags")))[:MAX_FLAGS]]
         if flags:
             # A stop in the post or in the message it replies to (8 December 2026: a bad record admitted
             # in the replied message): never offered, whatever the confidence.

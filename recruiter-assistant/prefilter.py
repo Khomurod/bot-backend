@@ -14,8 +14,13 @@ import re
 
 _FLAGS = re.IGNORECASE
 
-# 9 December 2026 (the owner): owner-operators are hired, and lease drivers too; never lease-to-own.
+# The owner (9 and 11 December 2026): company drivers and owner-operators are hired; lease only for TEAM
+# drivers, and never lease-to-own.
 LEASE_TO_OWN = re.compile(r"\blease[\s-]*(?:to|2)[\s-]*own\b|\blease[\s-]*purchase\b|\brent[\s-]*to[\s-]*own\b", _FLAGS)
+LEASE = re.compile(r"\blease\b", _FLAGS)
+SOLO = re.compile(r"\bsolo\b", _FLAGS)
+TEAM = re.compile(r"\bteams?\b", _FLAGS)
+SOLO_LEASE = "lease for a solo driver (lease is for team drivers only)"
 # An owner-operator or lease offer: its percentage is the share of gross it keeps, not a company driver's pay.
 OWNER_OP = re.compile(r"\bowner[\s-]*op(?:erator)?s?\b|\bo\s*/\s*o\b|\blease\b", _FLAGS)
 PERCENT_PAY = re.compile(r"\b(1[5-9]|[2-6]\d)\s?%", _FLAGS)
@@ -141,6 +146,8 @@ def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30)
         reasons.append(DEMAND_REASON)
     if LEASE_TO_OWN.search(text):
         reasons.append("lease-to-own")
+    elif LEASE.search(text) and SOLO.search(text) and not TEAM.search(text):
+        reasons.append(SOLO_LEASE)
     percents = [int(m.group(1)) for m in PERCENT_PAY.finditer(text)]
     if percents and min(percents) > int(max_percent) and not OWNER_OP.search(text):
         reasons.append(f"asks more than {int(max_percent)}% of gross" if max_percent else "asks a percentage of gross")

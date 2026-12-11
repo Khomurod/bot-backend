@@ -13,6 +13,8 @@ not: a draft that fails any check is turned into `ask_owner` with the reason
 """
 import re
 
+import protected
+
 MAX_MESSAGES = 3
 MAX_CHARS = 300
 
@@ -81,6 +83,8 @@ def problems(messages, max_cpm=85, max_fee_usd=0):
             found.append("mentions a password or code")
         if LINK.search(text):
             found.append("contains a link")
+        if protected.message_mentions(text):
+            found.append(protected.MESSAGE_PROBLEM)
     # One reason once, in the order found.
     seen = []
     for reason in found:

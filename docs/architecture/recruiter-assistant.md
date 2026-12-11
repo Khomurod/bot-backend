@@ -268,7 +268,9 @@ sent only after the owner's ✅ on it.
   was off), expires. A claim a stopped worker left for 15 minutes comes back as
   `failed`, never as sendable: it is unknown whether it went out.
 - **Waiting drafts, one live draft per chat, and what HIRING already has**
-  (9 December 2026): [recruiter-assistant-drafts.md](recruiter-assistant-drafts.md).
+  (9 December 2026): [recruiter-assistant-drafts.md](recruiter-assistant-drafts.md). Pictures the model
+  sees, HIRING posts from the chat, Safety's answers, the pre-send check (11 December 2026):
+  [recruiter-assistant-chat.md](recruiter-assistant-chat.md).
 - **One last look before sending** (`recruiter-assistant/outbox.py`): a reply
   is sent only if the chat's newest message is still the recruiter's message it
   answers; if the owner answered meanwhile, or the recruiter wrote again, it is

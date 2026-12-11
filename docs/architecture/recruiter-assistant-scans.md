@@ -39,8 +39,9 @@ stay in the rules text on the settings page: this repository is public.
   "looking for drivers", "hiring" before the model ("asks for a driver (not an
   offer)"); "ish kerak" (a driver who needs a job) is an offer and kept. The
   scan job says the same.
-- **Owner-operators and lease are hired** (the owner, 9 December 2026): only
-  lease-to-own is dropped before the model. The percentage limit is a company
+- **Company drivers and owner-operators are hired; lease only for team
+  drivers** (the owner, 9 and 11 December 2026): lease-to-own, and a lease post
+  for a solo driver, are dropped before the model. The percentage limit is a company
   driver's: an O/O or lease post's percentage is its share of gross ("88%
   gross") and is left to the model and the owner's rules.
 - **A passenger is a no, except the driver's wife or husband** (the owner, 9

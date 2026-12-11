@@ -26,6 +26,8 @@ import uuid
 from collections import Counter
 
 import catchup
+import chat_finish
+import chat_vision
 import courtesy
 import hiring_context
 import decisions
@@ -48,6 +50,7 @@ class Pipeline:
         self.hub = hub
         self.learner = learner
         self.hiring_cards = hiring_context.HiringCards(reader)
+        self.finisher = chat_finish.ChatFinish(self)
         self.clock = clock
         self.log = log
         self.new_key = new_key or (lambda: uuid.uuid4().hex)
@@ -327,7 +330,8 @@ class Pipeline:
         hiring_text = ""
         if info.get("is_private"):
             hiring_text = await self.hiring_cards.text(self.settings, theirs.sender_id, theirs.sender_username)
-        user_text = prompts.chat_user_text(info, history, self._examples(chat_id, history), hiring_text)
+        user_text = chat_vision.with_pictures(prompts.chat_user_text(info, history, self._examples(chat_id, history), hiring_text),
+                                              await chat_vision.blocks(self.reader, chat_id, new))
         answer, decision, cost, extra = await self.asker.chat(
             user_text, [m.text for m in new if not m.from_owner], lambda a: self._finalize_chat(a, chat_id))
         if decision is None:
@@ -335,11 +339,9 @@ class Pipeline:
             self.retry_chats.add(chat_id)
             self.log(f"[RA] chat {chat_id} postponed: {answer['problem']}")
             return
-        decision = await phones.attach(decision, reader=self.reader, settings=self.settings,
-                                       recruiter_id=theirs.sender_id, username=theirs.sender_username,
-                                       new_texts=[m.text for m in new if not m.from_owner])
-        decision = await courtesy.mind_bro(decision, self.reader, chat_id)
-        await self._record(source, chat_id, info, [m.id for m in new], "decided", {**decision, **extra}, answer, cost)
+        decision, checked = await self.finisher.finish(decision, chat_id=chat_id, info=info, history=history, new=new,
+                                                       theirs=theirs, hiring_text=hiring_text)
+        await self._record(source, chat_id, info, [m.id for m in new], "decided", {**decision, **extra}, answer, cost + checked)
         await self._advance(chat_id, newest.id)
 
     def _examples(self, chat_id, history):
@@ -410,7 +412,8 @@ class Pipeline:
             match["post_key"] = scanning.post_key(post.text)
             if match.get("action") == "reply" and post.sender_id and await courtesy.known_recruiter(self.reader, post.sender_id):
                 match["held_by"] = list(match.get("held_by") or []) + [courtesy.KNOWN_RECRUITER]
-            await self._record(source, chat_id, info, [post.id], "decided", match)
+            match, checked = await self.finisher.check_opening(match, post, info)
+            await self._record(source, chat_id, info, [post.id], "decided", match, cost=checked)
         summary += f"; {len(kept)} read by the model" + scanning.summary_tail(found, matches, decisions.MIN_CONFIDENCE)
         if problem:
             summary += f" ({problem})"

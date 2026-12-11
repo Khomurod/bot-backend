@@ -19,6 +19,7 @@ The model only says "this is the phone of driver X" (decisions.py,
 """
 import html
 import re
+from datetime import datetime, timedelta, timezone
 
 DIGITS = re.compile(r"\D")
 PHONE_LINE = re.compile(r"\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b")
@@ -72,7 +73,10 @@ def _words(text):
     return {w for w in re.findall(r"[A-Za-z']+", str(text or "").upper()) if len(w) > 1}
 
 
-def pick_card(posts, recruiter_id, username, driver):
+RECENT = timedelta(days=3)
+
+
+def pick_card(posts, recruiter_id, username, driver, statuses=None, now=None):
     """@returns (the card, the candidates, already): the card to add the phone to only when the driver's
     NAME from the recruiter's message matches this recruiter's card (the newest such card); `already` is
     that card when it has a phone already (then nothing is done).
@@ -83,6 +87,15 @@ def pick_card(posts, recruiter_id, username, driver):
     mine = [m for m in posts if m.from_owner and is_card(m.text)
             and refers_to(getattr(m, "links", ()), recruiter_id, username)]
     wanted = _words(driver)
+    if not wanted:
+        # 11 December 2026: "<phone> From Leo" named no driver; the recruiter had one fresh card waiting.
+        # Only then: exactly one card of this recruiter from the last 3 days, without a phone, not declined.
+        now = now or datetime.now(timezone.utc)
+        fresh = [m for m in mine if not has_phone(m.text) and m.date and now - m.date <= RECENT
+                 and (statuses or {}).get(m.id) != "Safety #NotApproved"]
+        if len(fresh) == 1:
+            return fresh[0], fresh, None
+        return None, [m for m in mine if not has_phone(m.text)], None
     named = sorted((m for m in mine if wanted and wanted <= _words(card_name(m.text))), key=lambda m: m.id, reverse=True)
     if not named:
         return None, [m for m in mine if not has_phone(m.text)], None
@@ -117,7 +130,7 @@ def _in_new(phone, new_texts):
     return bool(digits) and any(digits in "".join(ch for ch in str(t or "") if ch.isdigit()) for t in new_texts)
 
 
-async def attach(decision, *, reader, settings, recruiter_id, username, new_texts=None):
+async def attach(decision, *, reader, settings, recruiter_id, username, new_texts=None, statuses=None):
     """Turn the model's `driver_phone` into an action that edits the one matching card.
 
     Only a phone in the recruiter's NEW messages counts (9 December 2026: one phone, said once, was
@@ -141,7 +154,7 @@ async def attach(decision, *, reader, settings, recruiter_id, username, new_text
     except Exception as err:  # noqa: BLE001 - not finding the card is asked, never guessed
         return ask(decision, f"The recruiter sent {driver or 'the driver'}'s phone {phone}; HIRING could not be read "
                              f"({type(err).__name__}).")
-    card, candidates, already = pick_card(posts, recruiter_id, username, driver)
+    card, candidates, already = pick_card(posts, recruiter_id, username, driver, statuses)
     if already is not None:
         return decision  # the driver's card has a phone already: nothing to add
     if card is None:

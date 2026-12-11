@@ -141,7 +141,7 @@ async function supersedeInChat(chatId, { newerThanId = null, ownerMessageId = nu
     `UPDATE recruiter_assistant_events
         SET status = 'stale', decided_at = NOW()
       WHERE status = 'awaiting' AND chat_id = $1::bigint AND source IN ('chat', 'catch_up')
-        AND NOT COALESCE(draft ? 'message_id', false)
+        AND NOT COALESCE(draft ? 'message_id', false) AND NOT COALESCE(draft ? 'hiring', false)
         AND ($2::bigint IS NULL OR id < $2::bigint)
         AND ($3::bigint IS NULL OR COALESCE((SELECT MAX(m) FROM unnest(message_ids) AS m), 0) < $3::bigint)
       RETURNING *`,

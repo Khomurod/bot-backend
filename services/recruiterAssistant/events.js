@@ -52,7 +52,17 @@ function cleanActions(list, settings = null) {
   for (const a of Array.isArray(list) ? list.slice(0, 6) : []) {
     const to = text(a?.to, 64);
     if (!to) continue;
-    if (a.type === 'add_phone') {
+    if (a.type === 'add_docs') {
+      // Documents for a driver already in HIRING, posted under his post (recruiter-assistant/chat_finish.py):
+      // only to the HIRING chat on the page, only from the chat they came in, at most 10.
+      const cardId = Number(a.card_id);
+      const ids = Array.isArray(a.message_ids) ? a.message_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+      const from = text(a.from_chat, 64);
+      if (to === String(settings?.hiringChatId || '') && Number.isInteger(cardId) && cardId > 0 && ids.length
+        && ids.length <= 10 && CHAT_ID.test(String(from || ''))) {
+        out.push({ type: 'add_docs', to, card_id: cardId, from_chat: from, message_ids: ids, driver: text(a.driver, 90) || '' });
+      }
+    } else if (a.type === 'add_phone') {
       // A driver's phone into the owner's HIRING card (recruiter-assistant/phones.py): only in the
       // HIRING chat on the page right now, only a US number in one fixed form.
       const cardId = Number(a.card_id);
@@ -261,7 +271,7 @@ async function recordWorkerEvent(body, { telegram } = {}) {
   const { inserted, event: stored } = await eventsStore.recordEvent(event);
   if (!inserted) return { inserted: false, notified: false };
   // One live draft per conversation: a newer decision about the chat retires the older drafts still waiting.
-  if (['chat', 'catch_up'].includes(stored.source) && stored.chatId && !stored.draft?.message_id) {
+  if (['chat', 'catch_up'].includes(stored.source) && stored.chatId && !stored.draft?.message_id && !stored.draft?.hiring) {
     await supersede(stored.chatId, { newerThanId: stored.id }, { telegram });
   }
   const plan = sendPlan(stored, settings.autoMinConfidence);

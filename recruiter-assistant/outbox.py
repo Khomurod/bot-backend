@@ -116,6 +116,12 @@ class Outbox:
                 to = await self._recipient(action["to"], chat_id)
                 if action["type"] == "send":
                     self._note(sent, to, await self.sender.reply(to, action["messages"]))
+                elif action["type"] == "add_docs":
+                    # Documents for a driver already in HIRING, under his post (11 December 2026); only from this chat.
+                    if str(action.get("from_chat")) != str(chat_id):
+                        raise NotAllowed("documents may only come from this chat")
+                    self._note(sent, to, await self.sender.album(to, chat_id, action["message_ids"], None,
+                                                                 reply_to=action["card_id"]))
                 elif action["type"] == "add_phone":
                     # The driver's phone into his HIRING card (phones.py): checked again right before editing.
                     await self.sender.add_phone(to, action["card_id"], action["phone"])
