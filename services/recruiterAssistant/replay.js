@@ -8,7 +8,9 @@
  * answer a pass/fail table with no message text.
  *
  * Cases: {name, notice | eventId, expect} (a past conversation decision, by
- * its notice in the owner's chat), {name, band: {from, to, min, max}} (every
+ * the bot's id of its notice or its own id), {name, at, chat, expect} (by when
+ * its notice reached the owner and the chat's title: the ids the owner sees in
+ * his own Telegram are not the bot's), {name, band: {from, to, min, max}} (every
  * conversation reply of a certainty band between two days), or {name,
  * hiringMessageId, expect} (a Safety answer in the HIRING chat).
  */
@@ -51,10 +53,13 @@ function cleanRequest(body) {
       return { name, band: { from, to, min, max } };
     }
     if (ID.test(String(c?.hiringMessageId ?? ''))) return { name, hiringMessageId: String(c.hiringMessageId), expect: cleanExpect(c.expect) };
+    if (c?.at && !Number.isNaN(new Date(c.at).getTime()) && String(c.chat || '').trim()) {
+      return { name, at: new Date(c.at).toISOString(), chat: String(c.chat).slice(0, 200), expect: cleanExpect(c.expect) };
+    }
     if (ID.test(String(c?.notice ?? '')) || ID.test(String(c?.eventId ?? ''))) {
       return { name, notice: c.notice ? String(c.notice) : null, eventId: c.eventId ? String(c.eventId) : null, expect: cleanExpect(c.expect) };
     }
-    throw new ReplayError(`${name}: needs a notice, an eventId, a band or a hiringMessageId`);
+    throw new ReplayError(`${name}: needs a notice, an eventId, at + chat, a band or a hiringMessageId`);
   });
   return { cases, capUsd };
 }
@@ -84,7 +89,7 @@ async function forWorker() {
     } else if (c.hiringMessageId) {
       items.push({ name: c.name, kind: 'relay', hiringMessageId: c.hiringMessageId, expect: c.expect || {} });
     } else {
-      const e = await replays.findEvent(c);
+      const e = c.at ? await replays.findEventAt(c.at, c.chat) : await replays.findEvent(c);
       if (!e) notRun.push({ name: c.name, outcome: 'not found' });
       else if (!['chat', 'catch_up'].includes(e.source) || !e.chatId) notRun.push({ name: c.name, eventId: e.eventId, outcome: 'not replayed', note: `a ${e.source} decision` });
       else items.push(chatItem(c.name, e, c.expect || {}));

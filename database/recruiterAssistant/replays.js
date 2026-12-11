@@ -71,6 +71,21 @@ async function findEvent({ notice = null, eventId = null }) {
   return rows[0] ? eventShape(rows[0]) : null;
 }
 
+/**
+ * A past decision by when its notice reached the owner and the chat's title: the notice ids in the
+ * owner's own Telegram are not the bot's ids the hub keeps. The event made in the 3 minutes before.
+ */
+async function findEventAt(at, chatTitle) {
+  const { rows } = await query(
+    `SELECT id, chat_id, message_ids, source, action, status, draft FROM recruiter_assistant_events
+      WHERE created_at BETWEEN $1::timestamptz - INTERVAL '3 minutes' AND $1::timestamptz + INTERVAL '30 seconds'
+        AND chat_title = $2
+      ORDER BY ABS(EXTRACT(EPOCH FROM created_at - $1::timestamptz)), id LIMIT 1`,
+    [at, chatTitle],
+  );
+  return rows[0] ? eventShape(rows[0]) : null;
+}
+
 /** The conversation replies of a certainty band between two days, oldest first. */
 async function band({ from, to, min, max }) {
   const { rows } = await query(
@@ -84,4 +99,4 @@ async function band({ from, to, min, max }) {
   return rows.map(eventShape);
 }
 
-module.exports = { create, get, claim, finish, findEvent, band, MAX_BAND };
+module.exports = { create, get, claim, finish, findEvent, findEventAt, band, MAX_BAND };

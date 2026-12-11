@@ -73,8 +73,9 @@ FRHT"). Migration 0127 keeps the new state; no new setting.
 
 - A super admin queues it on the settings API: `POST /api/settings/recruiter-assistant/replay` with
   `{capUsd (at most 3), cases: [...]}`; `GET .../replay/:id` reads the table. Never from a chat.
-- A case is a past conversation decision by its notice in the owner's chat (`notice`) or its id
-  (`eventId`), every conversation reply of a certainty band between two days (`band: {from, to,
+- A case is a past conversation decision by the bot's id of its notice (`notice`), its id
+  (`eventId`), or when its notice reached the owner and the chat's title (`at`, `chat`: the ids the
+  owner sees in his own Telegram are not the bot's), every conversation reply of a certainty band between two days (`band: {from, to,
   min, max}`), or a Safety answer in HIRING (`hiringMessageId`); `expect` lists checks (action,
   words it must or must not say, held or not, a HIRING post, a phone to a card, the reply type...).
 - The worker picks it up within a minute and decides each case again with today's code: the chat up

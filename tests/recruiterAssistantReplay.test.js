@@ -15,7 +15,9 @@ test('a replay is 1 to 80 cases of a known kind, capped at $3', () => {
     { name: 'notice', notice: 1190435, expect: { hiring_post: true, nonsense: 1 } },
     { name: 'band', band: { from: '2026-12-08', to: '2026-12-10', min: 80, max: 84 } },
     { name: 'relay', hiringMessageId: 3888, expect: { relay: 'approved' } },
+    { name: 'by time', at: '2026-12-09T12:00:05Z', chat: 'Rec', expect: {} },
   ] });
+  assert.deepEqual(ok.cases[3], { name: 'by time', at: '2026-12-09T12:00:05.000Z', chat: 'Rec', expect: {} });
   assert.equal(ok.capUsd, 3);
   assert.deepEqual(ok.cases[0], { name: 'notice', notice: '1190435', eventId: null, expect: { hiring_post: true } });
   assert.equal(ok.cases[2].hiringMessageId, '3888');

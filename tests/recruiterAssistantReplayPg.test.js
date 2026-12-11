@@ -30,6 +30,10 @@ test('a replay is claimed once and its cases are found by notice and by band', {
   await add('r3', 80, 1003, 'scan');
   assert.equal((await replays.findEvent({ notice: '1001' })).eventId, a);
   assert.equal(await replays.findEvent({ notice: '9999' }), null);
+  await h.query("UPDATE recruiter_assistant_events SET chat_title = 'Rec' WHERE id = $1", [a]);
+  assert.equal((await replays.findEventAt('2026-12-09T12:01:00Z', 'Rec')).eventId, a, 'the notice a minute after the event');
+  assert.equal(await replays.findEventAt('2026-12-09T12:10:00Z', 'Rec'), null);
+  assert.equal(await replays.findEventAt('2026-12-09T12:01:00Z', 'Other'), null);
   assert.deepEqual((await replays.band({ from: '2026-12-08', to: '2026-12-10', min: 80, max: 84 })).map((e) => e.eventId), [a]);
   const row = await replays.create([{ name: 'x', notice: '1001' }], 3, null);
   assert.equal((await replays.claim()).id, row.id);
