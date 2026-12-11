@@ -66,6 +66,7 @@ async def run(conf):
     from brain import Brain
     from commands import Commander
     from learner import Learner
+    from lookup import Lookup
     from outbox import Outbox
     from sender import Sender
     from live_replay import ReplayRunner
@@ -97,7 +98,9 @@ async def run(conf):
                     on_opened=pipeline.note_opened)
     tasks = TaskPlanner(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids,
                         charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
-    commander = Commander(brain, hub, lambda: pipeline.settings, log=log, tasks=tasks)
+    lookup = Lookup(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids, pipeline.hiring_ids,
+                    charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
+    commander = Commander(brain, hub, lambda: pipeline.settings, log=log, tasks=tasks, lookup=lookup)
 
     async def listen_to_owner():
         # A long poll: the hub answers at once when the owner writes, or after 25 seconds of quiet.

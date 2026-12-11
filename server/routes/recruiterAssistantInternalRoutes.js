@@ -26,6 +26,7 @@ const digest = require('../../services/recruiterAssistant/digest');
 const replay = require('../../services/recruiterAssistant/replay');
 const safetySettings = require('../../database/safetyApprovals/settings');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
+const report = require('../../database/recruiterAssistant/report');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -225,6 +226,16 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
     } catch (err) {
       if (err instanceof replay.ReplayError) return res.status(400).json({ error: 'invalid replay' });
       return fail(res, err, 'replay');
+    }
+  });
+
+  // The day so far, for the owner's "today's report" (lookup.py); read only.
+  router.get('/report', async (req, res) => {
+    try {
+      const settings = await settingsStore.getSettings();
+      return res.json(await report.today(settings.timezone));
+    } catch (err) {
+      return fail(res, err, 'report');
     }
   });
 

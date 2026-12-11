@@ -173,6 +173,22 @@ test("the owner writes to the assistant and a proposed change is applied only on
   await waitFor(() => expect(api.decideRecruiterAssistantProposal).toHaveBeenCalledWith("2", true));
 });
 
+test("several changes in one proposal are listed, with one ✅ for all", async () => {
+  const proposal = { summary: "3 rules", settings: { maxCpm: 85 }, rulesAdds: ["Lease only for team drivers.", "Small pets are OK."],
+    rulesReplaces: [{ old: "500 miles is fine", new: "500 miles is a no" }] };
+  api.sendRecruiterAssistantChat.mockResolvedValue({ running: true, messages: [
+    { id: "1", role: "owner", text: "lease only for teams, small pets OK, 500 miles = no", status: "answered" },
+    { id: "2", role: "assistant", text: "Press ✅.", proposal, proposalStatus: "proposed" },
+  ] });
+  render(<RecruiterAssistantTab />);
+  const box = await screen.findByLabelText(/Message to the assistant/i);
+  fireEvent.change(box, { target: { value: "lease only for teams, small pets OK, 500 miles = no" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+  expect(await screen.findByText(/new standing order: Small pets are OK\./)).toBeTruthy();
+  expect(screen.getByText(/"500 miles is fine" becomes "500 miles is a no"/)).toBeTruthy();
+  expect(screen.getByText(/One ✅ applies all 4/)).toBeTruthy();
+});
+
 test("a contact is added by name and Telegram id, and saved as a list", async () => {
   render(<RecruiterAssistantTab />);
   fireEvent.click(await screen.findByRole("button", { name: /Add a person or group/i }));

@@ -252,7 +252,11 @@ the price question) go by itself at 80% (70% after five ✅ in a row); Safety's
 chat, or the one group where they offered the driver; when it cannot tell which
 driver, it waits for ✅); the owner's
 answers are learned within minutes, his corrections are shown to the model,
-and a weekly digest proposes rules for his ✅. It
+and a weekly digest proposes rules for his ✅. In "Talk to the assistant" one
+message may carry several settings and rules at once (one ✅ applies them all,
+one bad item and none), and questions such as "what did Leo send today?",
+"who is waiting on Safety?" or "today's report" are answered by reading only,
+with no CDL number, date of birth, address or SSN in the answer. It
 skips a post that asks for a driver, keeps owner-operator offers and team lease
 (never a solo lease or lease-to-own: in a chat, such a reply waits for the
 owner's ✅), asks the owner first before opening a recruiter he already talks
