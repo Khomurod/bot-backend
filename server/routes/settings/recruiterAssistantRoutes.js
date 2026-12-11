@@ -24,6 +24,7 @@ const conversation = require('../../../services/recruiterAssistant/conversation'
 const messagesStore = require('../../../database/recruiterAssistant/messages');
 const learning = require('../../../services/recruiterAssistant/learning');
 const openedChats = require('../../../database/recruiterAssistant/openedChats');
+const replay = require('../../../services/recruiterAssistant/replay');
 const { requireSuperAdmin } = require('../../middleware/auth');
 const { sendFailure } = require('../../middleware/failureResponse');
 const { explainRefusal } = require('./truckPhotoRoutes');
@@ -180,6 +181,26 @@ function createRecruiterAssistantSettingsRouter({ authMiddleware, telegram, work
   });
 
   /** Read the owner's Telegram folders again (a one-shot login, or the running worker is asked). */
+  // Migration 0128: a paid replay of past decisions (at most $3), run by the worker; a super admin only.
+  router.post(`${BASE}/replay`, ...guard, async (req, res) => {
+    try {
+      return res.json(await replay.queue(req.body || {}, req.admin?.id ?? null));
+    } catch (err) {
+      if (err instanceof replay.ReplayError) return res.status(400).json({ error: err.message });
+      return sendFailure(res, err, { message: 'Failed to queue the replay', ...LOG });
+    }
+  });
+
+  router.get(`${BASE}/replay/:id`, ...guard, async (req, res) => {
+    try {
+      const row = await replay.view(req.params.id);
+      return row ? res.json(row) : res.status(404).json({ error: 'No such replay.' });
+    } catch (err) {
+      if (err instanceof replay.ReplayError) return res.status(400).json({ error: err.message });
+      return sendFailure(res, err, { message: 'Failed to read the replay', ...LOG });
+    }
+  });
+
   router.post(`${BASE}/refresh-telegram`, ...guard, async (req, res) => {
     try {
       const outcome = await worker.probeTelegram();

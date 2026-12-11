@@ -77,9 +77,16 @@ def profile_username(card):
 
 
 class SafetyRelay:
-    def __init__(self, pipeline):
+    def __init__(self, pipeline, sink=None, ignore_owner=False):
+        """`sink` and `ignore_owner` are for a replay (live_replay.py): the decision is handed to `sink`
+        instead of being recorded, and the owner having answered by hand since does not stop it."""
         self.p = pipeline
         self.lock = asyncio.Lock()
+        self.sink = sink
+        self.ignore_owner = ignore_owner
+
+    async def _emit(self, *args, **kwargs):
+        return await (self.sink or self.p._record)(*args, **kwargs)
 
     async def run_once(self):
         """Read the HIRING chat's new messages and relay each new Safety answer. Never throws for one answer."""
@@ -148,17 +155,17 @@ class SafetyRelay:
             info = {"title": "HIRING"}
             decision = {"action": "ask_owner", "messages": [], "actions": [], "held_by": [],
                         "reason": f"{about}: {self._said(kind, m)}. I could not find the recruiter's chat: please tell them."}
-            await p._record("chat", hiring, info, [], "decided", decision, key=key)
+            await self._emit("chat", hiring, info, [], "decided", decision, key=key)
             return True
         info = await p.reader.chat_brief(chat_id)
         recent = sorted(await p.reader.history(chat_id, 20), key=lambda x: x.id)
-        if m.date and any(x.from_owner and x.date and x.date > m.date for x in recent):
+        if not self.ignore_owner and m.date and any(x.from_owner and x.date and x.date > m.date for x in recent):
             p.log(f"[RA] Safety relay: you already wrote in the chat after {about}")
             return False
         if kind == "question" and OWNER_ONLY.search(str(m.text)):
             decision = {"action": "ask_owner", "messages": [], "actions": [], "held_by": [],
                         "reason": f"{about} asked: \"{self._quote(m)}\". A drug test or a start is yours: nothing drafted."}
-            await p._record("chat", chat_id, info, [recent[-1].id] if recent else [], "decided", decision, key=key)
+            await self._emit("chat", chat_id, info, [recent[-1].id] if recent else [], "decided", decision, key=key)
             return True
         decision, answer, cost = await self._decision(kind, m, chat_id, recent, about, driver)
         if not sure:
@@ -171,7 +178,7 @@ class SafetyRelay:
         lines = "\n".join(prompts._line(x) for x in recent[-15:])
         decision, checked = await p.finisher.presend.check(decision, to=info.get("title") or str(chat_id), chat_lines=lines,
                                                            note=f"a relay of Safety's answer: {self._said(kind, m)}")
-        await p._record("chat", chat_id, info, [recent[-1].id] if recent else [], "decided", decision, answer,
+        await self._emit("chat", chat_id, info, [recent[-1].id] if recent else [], "decided", decision, answer,
                         cost=cost + checked, key=key)
         return True
 

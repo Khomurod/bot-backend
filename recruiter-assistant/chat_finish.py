@@ -54,8 +54,9 @@ class ChatFinish:
         except Exception:  # noqa: BLE001 - phones and documents then ask the owner
             return [], {}
 
-    async def finish(self, decision, *, chat_id, info, history, new, theirs, hiring_text):
-        """(the decision to record, the extra cost of the pre-send check)."""
+    async def finish(self, decision, *, chat_id, info, history, new, theirs, hiring_text, dry=False):
+        """(the decision to record, the extra cost of the pre-send check). `dry` (a replay, live_replay.py):
+        a HIRING post is only noted (`hiring_planned`), never proposed to the hub."""
         posts, answers = await self._answers()
         theirs_texts = [m.text for m in new if not m.from_owner]
         decision = await phones.attach(decision, reader=self.p.reader, settings=self.p.settings,
@@ -69,7 +70,9 @@ class ChatFinish:
         lines = "\n".join(prompts._line(m) for m in history[-15:])
         decision, cost = await self.presend.check(decision, to=info.get("title") or str(chat_id), chat_lines=lines,
                                                   hiring_text=hiring_text)
-        if plan:
+        if dry:
+            decision["hiring_planned"] = bool(plan)
+        elif plan:
             decision = await self._propose(decision, plan, posts, chat_id, info, theirs)
         return decision, cost
 

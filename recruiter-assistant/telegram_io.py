@@ -172,6 +172,11 @@ class TelegramReader:
         found = await self.client.get_messages(chat_id, limit=limit)
         return [self._convert(m) for m in reversed(self._real(found))]
 
+    async def history_until(self, chat_id, message_id, limit=20):
+        """The last `limit` messages up to and including `message_id`, oldest first (a replay)."""
+        found = await self.client.get_messages(chat_id, limit=limit, max_id=int(message_id) + 1)
+        return [self._convert(m) for m in reversed(self._real(found))]
+
     # ---- for the owner's commands (tasks.py): reading only ------------------
 
     async def chat_brief(self, chat_id):

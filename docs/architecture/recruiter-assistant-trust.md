@@ -69,7 +69,27 @@ FRHT"). Migration 0127 keeps the new state; no new setting.
 - `reply_type`: a few output tokens per chat decision, about $0.02 a day. The digest: about $0.05 a
   week. Trust, corrections and learning at once use no model.
 
+## A paid replay of past decisions (migration 0128, `recruiter-assistant/live_replay.py`)
+
+- A super admin queues it on the settings API: `POST /api/settings/recruiter-assistant/replay` with
+  `{capUsd (at most 3), cases: [...]}`; `GET .../replay/:id` reads the table. Never from a chat.
+- A case is a past conversation decision by its notice in the owner's chat (`notice`) or its id
+  (`eventId`), every conversation reply of a certainty band between two days (`band: {from, to,
+  min, max}`), or a Safety answer in HIRING (`hiringMessageId`); `expect` lists checks (action,
+  words it must or must not say, held or not, a HIRING post, a phone to a card, the reply type...).
+- The worker picks it up within a minute and decides each case again with today's code: the chat up
+  to the decided message (with HIRING and the owner's answers as they are now, never his later answers
+  in that chat), pictures pulled into memory and dropped. Nothing is recorded as a decision, no HIRING
+  post is proposed, nothing is sent: only reading calls on Telegram. It stops while $0.15 is still
+  left under the cap, and the day's limit stops it too.
+- The table: per case pass / fail / report / skipped / error, the action, the reply type, the new and
+  old certainty, the held reasons (a pre-send flag by its kind only), and whether it would go by itself
+  now (`wouldAuto`, the hub's own bar). The drafted words reach the hub only for that and are not kept.
+  Scan picks and the owner's commands are listed as not replayed.
+
 ## Tests
 
 `recruiter-assistant/test_safety_relay.py`, `recruiter-assistant/test_learning_now.py`,
-`tests/recruiterAssistantTrust.test.js`, `tests/recruiterAssistantTrustPg.test.js`.
+`recruiter-assistant/test_live_replay.py`, `tests/recruiterAssistantTrust.test.js`,
+`tests/recruiterAssistantTrustPg.test.js`, `tests/recruiterAssistantReplay.test.js`,
+`tests/recruiterAssistantReplayPg.test.js`.

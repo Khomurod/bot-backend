@@ -23,6 +23,7 @@ const approvals = require('../../services/recruiterAssistant/approvals');
 const conversation = require('../../services/recruiterAssistant/conversation');
 const learning = require('../../services/recruiterAssistant/learning');
 const digest = require('../../services/recruiterAssistant/digest');
+const replay = require('../../services/recruiterAssistant/replay');
 const safetySettings = require('../../database/safetyApprovals/settings');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
@@ -206,6 +207,24 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
     } catch (err) {
       if (err.statusCode === 400) return res.status(400).json({ error: 'invalid digest' });
       return fail(res, err, 'digest');
+    }
+  });
+
+  // Migration 0128: a paid replay a super admin queued, run by the worker without recording or sending.
+  router.get('/replay', async (req, res) => {
+    try {
+      return res.json(await replay.forWorker());
+    } catch (err) {
+      return fail(res, err, 'replay');
+    }
+  });
+
+  router.post('/replay/:id', async (req, res) => {
+    try {
+      return res.json(await replay.fromWorker(req.params.id, req.body || {}));
+    } catch (err) {
+      if (err instanceof replay.ReplayError) return res.status(400).json({ error: 'invalid replay' });
+      return fail(res, err, 'replay');
     }
   });
 
