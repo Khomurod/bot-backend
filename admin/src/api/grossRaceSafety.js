@@ -18,9 +18,9 @@ export async function getRaceSafety(screenKey, view = "") {
   return res.json();
 }
 
-/** The newest Samsara event, for /dispatch/examplesam: { event, videoStatus, map }. Signed in. */
+/** The newest Samsara event, for /dispatch/examplesam: { event, videoStatus, map }. Public (11 December 2026). */
 export async function getLatestSafetyEvent() {
-  const res = await fetch(`${API_BASE}/gross-race/safety/latest`, { cache: "no-store", headers: getHeaders() });
+  const res = await fetch(`${API_BASE}/gross-race/safety/latest`, { cache: "no-store" });
   if (!res.ok) { await handleApiError(res); }
   return res.json();
 }

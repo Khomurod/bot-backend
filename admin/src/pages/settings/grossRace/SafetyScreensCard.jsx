@@ -13,7 +13,7 @@ import { createSafetyScreenLink, getSafetyScreenSettings, saveSafetyScreenSettin
  *   administrators only, and the Windows shortcuts below are built with it
  *   (`onKey`).
  * - The example page, /dispatch/examplesam: the newest event, played the way
- *   the screens play it.
+ *   the screens play it; public since 11 December 2026 (the owner shares it).
  */
 export function screenLinks(origin, key) {
   if (!key) return null;
@@ -135,7 +135,8 @@ export default function SafetyScreensCard({ origin = window.location.origin, onK
           <h4 style={{ margin: "20px 0 6px" }}>See it</h4>
           <p style={{ fontSize: 14, marginTop: 0 }}>
             <a href={`${origin}/dispatch/examplesam`} target="_blank" rel="noreferrer">{origin}/dispatch/examplesam</a>
-            {" "}plays the latest Samsara event on the dispatchers' board, again and again, in this browser (you stay signed in).
+            {" "}plays the latest Samsara event on the dispatchers' board, again and again. Anyone with this link can open it,
+            {" "}without signing in, and sees the latest real event: the driver, the truck, the place and the road video.
           </p>
         </>
       )}
