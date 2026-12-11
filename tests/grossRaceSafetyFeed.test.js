@@ -32,7 +32,7 @@ function setup({ settings = SETTINGS, events = [], ready = [], latest = null, sh
   const db = {
     getSafetySettings: async () => { reads.settings += 1; return settings; },
     recentSafetyEvents: async () => { reads.events += 1; return events; },
-    latestSafetyEvent: async () => latest,
+    latestSafetyEvent: async () => { reads.latest = (reads.latest || 0) + 1; return latest; },
     latestShownEvents: async ({ hidden, limit }) => { reads.shown = { hidden, limit }; return shown; },
   };
   const readyKeys = new Set(ready.map(eventKeyOf));
@@ -152,4 +152,16 @@ test('each board says when it last asked; anything else is ignored', () => {
   feed.noteScreen('<script>');
   feed.noteScreen(undefined);
   assert.deepEqual(feed.screensSeen(), { dispatchers: '2026-12-09T20:20:05.000Z', teams: '2026-12-09T20:20:00.000Z' });
+});
+
+test('the public example holds one answer for 30 seconds, however many open it', async () => {
+  const { feed, reads, ensured, advance } = setup({ latest: ev('e9', 'braking'), ready: ['e9'] });
+  const [a, b] = await Promise.all([feed.latestEvent(), feed.latestEvent()]);
+  await feed.latestEvent();
+  assert.equal(reads.latest, 1);
+  assert.equal(ensured.length, 1);
+  assert.equal(a, b);
+  advance(30_000);
+  await feed.latestEvent();
+  assert.equal(reads.latest, 2);
 });

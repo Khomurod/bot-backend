@@ -135,7 +135,9 @@ signed in. Therefore:
   404 for anything not on the boards today. See "Birthdays on the boards".
 - **Samsara safety events are NOT part of the public board** (December 2026):
   a driver's video, name and place go only to a screen opened with the secret
-  screen link, through their own routes, which answer 404 to anybody else.
+  screen link, through their own routes, which answer 404 to anybody else. The
+  one exception is the owner's: the example page shows the newest real event to
+  anyone with its link (11 December 2026).
   See [`gross-race-safety-events.md`](gross-race-safety-events.md).
 - **A failed read reaches the screen as a fixed phrase** — "Datatruck rejected
   the token", "Datatruck rate limit reached, retrying", "Datatruck error (HTTP
@@ -328,7 +330,7 @@ pick it up without anyone reloading them.
 the bare path serves the shell and the dispatchers' race; **`/dispatch/*` still
 answers 410**, so a held deep link into the old page never reaches the shell.
 The one exception is **`/dispatch/examplesam`** (December 2026), the example of
-a Samsara event on the dispatchers' board for a signed-in full admin, which
+a Samsara event on the dispatchers' board, public since 11 December 2026, which
 `server/api.js` serves before that 410
 ([`gross-race-safety-events.md`](gross-race-safety-events.md)).
 `admin/src/App.jsx` maps both paths from `window.location.pathname` before any

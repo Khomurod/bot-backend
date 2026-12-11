@@ -14,7 +14,10 @@
  *   answer above (or the example page's) put on its address. Byte ranges, never
  *   cached.
  * GET /api/gross-race/safety/latest — the newest event of all, for the example
- *   page /dispatch/examplesam; signed in, full admin access.
+ *   page /dispatch/examplesam. PUBLIC since 11 December 2026: the owner sends
+ *   that link to anyone to show what the screens will do, knowing it shows the
+ *   newest real event (driver, truck, place, road video). One answer is held
+ *   30 seconds however many open it.
  * POST /api/gross-race/safety/replay, GET /api/gross-race/safety/screens — the
  *   Display page (full admin): put the newest shown event with a road clip to
  *   every keyed screen once more, and when each board last asked.
@@ -60,7 +63,7 @@ function createGrossRaceSafetyRoutes({
     });
   });
 
-  router.get('/api/gross-race/safety/latest', authMiddleware, async (req, res) => {
+  router.get('/api/gross-race/safety/latest', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
       return res.json(await feed.latestEvent());

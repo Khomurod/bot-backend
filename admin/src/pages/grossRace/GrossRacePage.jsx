@@ -68,7 +68,7 @@ import "./dispatchersBoard.css";
  * with the secret link (`?screen=…`): the board itself is public. It waits for
  * the celebration, the video, the sound test, a birthday or a climb card on
  * screen; a birthday and a climb wait for it. `example` is /dispatch/examplesam,
- * which replays the newest event for a signed-in administrator.
+ * which replays the newest event for anyone with the link.
  *
  * Every answer also names the build of this page the server hands out; a
  * screen running an older one reloads itself (pageVersion.js), so a code

@@ -270,8 +270,9 @@ app.use('/api/company-employees', createCompanyEmployeesRouter({ authMiddleware:
 
 // The example of a Samsara event on the race screens (the owner, 9 December
 // 2026): the one page under `/dispatch/` that is not the retired Dispatch
-// Center, so it is served BEFORE `/dispatch/*` meets its 410 below. The page
-// asks a signed-in full admin's data; it holds nothing itself.
+// Center, so it is served BEFORE `/dispatch/*` meets its 410 below. Public,
+// like the newest event it plays (the owner, 11 December 2026: the link is
+// sent to anyone to show what the screens will do).
 app.get('/dispatch/examplesam', (req, res) => sendAdminSpa(res));
 
 // ─── Removed features: their old page URLs answer 410 Gone ───

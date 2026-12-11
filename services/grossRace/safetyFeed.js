@@ -60,6 +60,7 @@ function createSafetyFeed({
   let events = { list: [], at: 0, pending: null };
   const places = new Map();
   let replay = null;
+  let latest = { value: null, at: 0, pending: null };
   const seen = { dispatchers: null, teams: null };
 
   function cached(holder, ttl, read, apply) {
@@ -142,11 +143,24 @@ function createSafetyFeed({
   }
 
   /**
-   * The newest event of all, for the example page (a signed-in administrator):
-   * waits for its clip once. `videoStatus` says why there is no video when
-   * there is none (`pending`: not uploaded yet; `none`: Samsara has none).
+   * The newest event of all, for the example page (public, by the owner's
+   * decision of 11 December 2026): waits for its clip once. `videoStatus`
+   * says why there is no video when there is none (`pending`: not uploaded
+   * yet; `none`: Samsara has none).
    */
   async function latestEvent() {
+    // Public since 11 December 2026 (the owner shares the example with anyone):
+    // one answer is held for 30 seconds however many people open the page.
+    if (latest.value && now() - latest.at < EVENTS_TTL_MS) return latest.value;
+    if (!latest.pending) {
+      latest.pending = readLatest()
+        .then((value) => { latest = { value, at: now(), pending: null }; return value; })
+        .finally(() => { latest.pending = null; });
+    }
+    return latest.pending;
+  }
+
+  async function readLatest() {
     const event = await db.latestSafetyEvent();
     if (!event) return { event: null, videoStatus: null, map: tiles() };
     const key = eventKeyOf(event.samsaraEventId);

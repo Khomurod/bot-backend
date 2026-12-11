@@ -35,6 +35,8 @@ hidden** by default, and **the 4 PM celebration is never interrupted**.
 (gross-race.md). A driver's video, name and position must not ride on that.
 So:
 
+- **One exception, the owner's**: the example page `/dispatch/examplesam` is
+  public since 11 December 2026 and shows the newest real event (below).
 - **Only a screen opened with the secret screen link** (`/dispatch?screen=KEY`,
   `/dispatchteam?screen=KEY`) asks for events. Any other screen never asks,
   and looks exactly as before.
@@ -120,11 +122,18 @@ hidden), played the same way, again and again, eight seconds of board between.
 
 - It is the one path under `/dispatch/` that is not the retired Dispatch
   Center: `server/api.js` serves it before `/dispatch/*` meets its 410.
-- `GET /api/gross-race/safety/latest` needs a **signed-in full admin**; the page
-  uses the browser's own sign-in. Not signed in: a note says so with a link to
-  the admin panel. It waits for the newest event's clip once; without one it
-  shows the event with "The video is not uploaded yet" or "Samsara has no road
-  video for this event".
+- **Public, by the owner's decision (11 December 2026)**: "it should work even
+  if I did not sign in; I send this link to anyone so they can see what it will
+  look like." Until then it needed a signed-in full admin. So anyone with the
+  link (and the path is easy to guess) sees **the newest real event**: the
+  driver's name as Samsara gave it, the truck, the place on the map, the facts
+  and the road video. Only that one event: the screens' own events, the link's
+  key and the settings stay behind the key or the full-admin sign-in.
+- `GET /api/gross-race/safety/latest` holds one answer for 30 seconds however
+  many people open the page, so a shared link costs the database one read in
+  30 seconds. It waits for the newest event's clip once; without one it shows
+  the event with "The video is not uploaded yet" or "Samsara has no road video
+  for this event".
 
 ## Communications → Display (the owner, 9 December 2026)
 

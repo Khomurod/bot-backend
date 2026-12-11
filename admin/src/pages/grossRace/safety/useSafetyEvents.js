@@ -25,9 +25,10 @@ const DEFAULT_API = { getRaceSafety, getLatestSafetyEvent };
  *   event }): shown next, once per order (its id is remembered in the tab),
  *   even if this tab showed that event before, marked "Shown again".
  * - **The example page** (`example`, /dispatch/examplesam) asks for the newest
- *   event of all, as a signed-in administrator, and shows it again and again,
- *   EXAMPLE_GAP_MS apart. `example.status` says when it cannot: `signin`,
- *   `none` (no event yet), `error`.
+ *   event of all (public since 11 December 2026, no sign-in), and shows it
+ *   again and again, EXAMPLE_GAP_MS apart. `example.status` says when it
+ *   cannot: `none` (no event yet), `error` (`signin` only if the server ever
+ *   asks for a sign-in again).
  *
  * `tick(now)` runs every second: it moves the show through its stages and
  * starts the next when nothing more important holds the screen (`isBusy`: the

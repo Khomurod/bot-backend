@@ -83,13 +83,15 @@ test('a clip only for its token, as an uncached MP4', async (t) => {
   assert.equal(await res.text(), 'mp4');
 });
 
-test('the example and the settings need the full-admin sign-in', async (t) => {
+test('the settings and Display need the full-admin sign-in; the example is public (the owner, 11 December 2026)', async (t) => {
   const { base } = serve(t, { admin: false });
-  for (const [method, route] of [['GET', 'latest'], ['GET', 'settings'], ['PUT', 'settings'], ['POST', 'screen-link'], ['POST', 'replay'], ['GET', 'screens']]) {
+  for (const [method, route] of [['GET', 'settings'], ['PUT', 'settings'], ['POST', 'screen-link'], ['POST', 'replay'], ['GET', 'screens']]) {
     assert.equal((await fetch(`${base}/api/gross-race/safety/${route}`, { method })).status, 401, route);
   }
-  const signedIn = serve(t);
-  assert.equal((await (await fetch(`${signedIn.base}/api/gross-race/safety/latest`)).json()).videoStatus, 'ready');
+  const example = await fetch(`${base}/api/gross-race/safety/latest`);
+  assert.equal(example.status, 200, 'no sign-in needed');
+  assert.equal(example.headers.get('cache-control'), 'no-store');
+  assert.equal((await example.json()).videoStatus, 'ready');
 });
 
 test('settings: the behaviours with their counts, a checked save, and the link shown to the admin', async (t) => {
