@@ -109,12 +109,21 @@ class PhotoPostTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_rules_refuse_and_the_photos_are_dropped(self):
         for change, why in (({"cdl_class": "B"}, "class B: we hire CDL-A only"), ({"birth_year": 1960}, "over our age limit"),
                             ({"cdl_a_original_issue": "2025-06-01"}, "minimum we can hire is 2 yrs"),
-                            ({"photos": [{"n": 1, "kind": "med_card"}]}, "could not see the front of the CDL"),
-                            ({"cpm": 95}, "95 CPM is above the ceiling")):
+                            ({"photos": [{"n": 1, "kind": "med_card"}]}, "could not see the front of the CDL")):
             post, hub, _ = make({**READ, **change})
             text, _c = await post.run(msg("send to hiring, from April"))
             self.assertIn(why, text)
             self.assertEqual((hub.dropped, [r for r in hub.records if r["source"] == "command"]), (["a" * 32], []))
+
+    async def test_a_cpm_above_the_ceiling_or_unreadable_years_are_warnings_in_the_preview(self):
+        post, hub, _ = make({**READ, "cpm": 95, "cdl_a_original_issue": "", "comment": "he is ready asap"})
+        text, _c = await post.run(msg("send to hiring, from April, 95 cpm is fine"))
+        self.assertIn("press ✅", text)
+        h = [r for r in hub.records if r["source"] == "command"][0]["draft"]["hiring"]
+        self.assertTrue(h["captionText"].startswith("Company driver - 95 CPM\n\nDOE JOHN\n? yrs of exp"))
+        self.assertEqual(h["warnings"], ["the years of experience are not known: the post says ? yrs",
+                                         "95 CPM is above your ceiling of 85"])
+        self.assertEqual(h["tag"], "please check his mvr and psp @safety_x, he is ready asap")
 
     async def test_no_recruiter_named_asks_and_the_next_words_carry_on_with_the_same_photos(self):
         post, hub, brain = make({**READ, "recruiter": ""})

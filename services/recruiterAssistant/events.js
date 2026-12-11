@@ -110,7 +110,8 @@ function cleanTier(t) {
 const CAPTION = new RegExp([
   '^Company driver - (\\d{1,3} CPM|\\d{1,3}%)\\n\\n',
   "[A-Z][A-Z &#x;0-9'-]{0,120}\\n",
-  '\\d{1,2}(\\.\\d)? yrs of exp\\n\\n',
+  // "? yrs" when nobody knows the years (11 December 2026): the preview says so.
+  '(\\d{1,2}(\\.\\d)?|\\?) yrs of exp\\n\\n',
   '<a href="(https://t\\.me/[A-Za-z][A-Za-z0-9_]{3,31}|tg://user\\?id=\\d{1,18})">3rd party\'s referral</a>$',
 ].join(''));
 
@@ -147,7 +148,10 @@ function cleanHiring(h, settings) {
     // What a reader sees, derived from the caption that is sent (never taken on trust): the preview
     // shows exactly this, and the outbox looks for it after a timeout.
     captionText: caption.replace(/<a href="[^"]*">([^<]*)<\/a>/, '$1').replace(/&#x27;/g, "'"),
-    tag: text(h.tag, 300) || '',
+    // The owner's tag, and his words for the card after it (hiring.py _tag).
+    tag: text(h.tag, 520) || '',
+    // What the owner should check before ✅ (a CPM above his ceiling, years nobody knows): never a refusal.
+    warnings: (Array.isArray(h.warnings) ? h.warnings : []).slice(0, 6).map((w) => text(w, 200)).filter(Boolean),
     recruiter: { id: String(recruiter.id), name: text(recruiter.name, 120) || '', username: text(recruiter.username, 64) || '' },
     driver: text(h.driver, 90) || '',
     ...(upload ? { upload } : {}),

@@ -84,9 +84,9 @@ writes in the "Talk to the assistant" box on the settings page or in plain words
   recruiter he named and any pay he gave. The birth year only checks the age limit; no licence
   number, date of birth or address is asked for, kept or shown.
 - Checked in code (`hiring.build_upload`): CDL-A, the minimum years (from the original issue date),
-  the age limit; automatic-only is fine; pay not given is the standard 80 CPM (never above the
-  ceiling). Photos go as one album in the order CDL front, CDL back, medical card; any other photo is
-  left out and the preview says so. No CDL front: nothing is posted.
+  the age limit; automatic-only is fine; pay not given is the standard 80 CPM. Photos go as one album
+  in the order CDL front, CDL back, medical card; any other photo is left out and the preview says so.
+  No CDL front: nothing is posted.
 - The referral link is the recruiter the owner named, found among the private chats the app reads
   (current @username); a group is never the referral, and no link is made up. No name, or one that
   fits no chat: the owner is asked, and his next words (within an hour) carry on with the same photos;
@@ -96,6 +96,21 @@ writes in the "Talk to the assistant" box on the settings page or in plain words
 - The preview shows the photos and the exact caption with ✅ (in every mode); the outbox then posts
   the album from the owner's account and his tag under it ("please check his mvr and psp …"). The
   post's source is the recruiter's chat, so the Safety relay finds it (`hub /hiring-source`).
+
+## The owner's HIRING command: limits warn, never refuse (`hiring.py`, `tasks.py`)
+
+- 11 December 2026: "send to the HIRING group the candidate that Dayana sent, tell it he is asap ready
+  in IL now as comment in the card" was refused twice ("90 CPM is above the ceiling of 85"), again
+  after "it is okay, do it now", and the command wrote to the recruiter instead.
+- A CPM above the owner's ceiling, or a percentage above his limit (or not allowed), is a warning on
+  the preview ("⚠️ Check before ✅: 90 CPM is above your ceiling of 85"), never a refusal; the owner's
+  value is used, and his ✅ on the preview decides. The minimum years and the age limit still refuse.
+- What is missing is said, never asked of the recruiter: years nobody knows say "? yrs", pay nobody
+  gave is the standard 80 CPM, each as a warning. A command that names HIRING is not even offered the
+  tool to write to the recruiter, and refuses if the model tries.
+- "As a comment under the card": the owner's words go after his tag in the one reply under the card
+  ("please check his mvr and psp @…, he is ready asap, in IL now"), no link, at most 200 characters.
+  The same holds for photos given to the assistant.
 
 ## Tests
 

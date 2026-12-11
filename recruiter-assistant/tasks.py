@@ -14,8 +14,10 @@ owner's chat (commands.py) hands that request here.
   (hiring.py) and is kept nowhere.
 - It ends with exactly one of: propose_hiring_post (facts only),
   propose_message (1 to 3 messages to a recruiter the owner told it to write
-  to, checked by the guards), ask_owner (2 to 5 concrete choices, shown as
-  buttons), cannot_do.
+  to, checked by the guards; never for a command to post to HIRING, 11
+  December 2026), ask_owner (2 to 5 concrete choices, shown as buttons),
+  cannot_do. A limit (the CPM ceiling, the percentage) is a warning in the
+  preview, never a refusal; missing years say "? yrs".
 - A proposal is checked and built in code (hiring.py), then recorded with the
   hub, which shows the owner the preview (the exact caption, the chats, the
   message numbers and pictures) with ✅ / ✖. Nothing is sent from here: the
@@ -24,6 +26,7 @@ owner's chat (commands.py) hands that request here.
   written to disk; the hub passes them to the owner's bot chat and keeps none.
 """
 import base64
+import re
 import uuid
 
 import guards
@@ -39,6 +42,7 @@ DOCUMENT_BYTES = 3_000_000
 DOCUMENTS_PER_LOOK = 3
 MAX_MESSAGE = 300
 TERMINAL = ("propose_hiring_post", "propose_message", "ask_owner", "cannot_do")
+HIRING_WORDS = re.compile(r"\bhiring\b", re.IGNORECASE)
 
 
 def _tool(name, description, properties):
@@ -65,7 +69,7 @@ TOOLS = [
            "last_name": {"type": "string"}, "first_name": {"type": "string"},
            "years_of_experience": {"type": "number"}, "cpm": {"type": "integer"}, "percent": {"type": "integer"},
            "birth_year": {"type": "integer"},
-           "recruiter_user_id": {"type": "integer"}, "summary": {"type": "string"}}),
+           "recruiter_user_id": {"type": "integer"}, "comment": {"type": "string"}, "summary": {"type": "string"}}),
     _tool("propose_message",
           "FINAL: 1 to 3 short messages to a recruiter the owner told you to write to. The owner sees them and decides.",
           {"chat_id": {"type": "integer"}, "messages": {"type": "array", "items": {"type": "string"}},
@@ -94,18 +98,24 @@ you do sends anything:
 2. For a HIRING post, read the driver's last and first name and birth year from the CDL with
    look_at_documents. Every line of the caption is always there:
    - years of CDL-A experience: from the chat; if nobody gave them, from the CDL-A "Original Issue Date"
-     on the MVR or the CDL (look_at_documents; full years to today); if that cannot be read either, do
-     not post: propose_message to ask the recruiter first;
+     on the MVR or the CDL (look_at_documents; full years to today); if that cannot be read either, 0:
+     the post says "? yrs" and the owner sees it in the preview;
    - pay: the CPM ("cpm"), or the percentage of gross when the driver is paid by percent ("percent",
-     "cpm" 0); if nobody gave it, the owner's standard offer from THE OWNER'S RULES; if the rules give
-     none, ask the recruiter first.
+     "cpm" 0). The owner's word wins: when he accepts a CPM above his ceiling ("90 is fine", "it is okay,
+     do it"), use it; the preview warns him and he decides with ✅. If nobody gave the pay, the owner's
+     standard offer from THE OWNER'S RULES, else 0 (the standard 80 CPM, shown in the preview);
+   - comment: words the owner wants under the card ("tell them he is ready asap, in IL now as a comment"
+     → "he is ready asap, in IL now"), "" when he gave none. They go after his tag, in one reply.
+   A command to post to HIRING always ends in propose_hiring_post (or ask_owner / cannot_do), NEVER in a
+   message to the recruiter: what is missing is said in the preview, not asked of the recruiter.
    A [link photo] is the picture in a link's preview (for example a CDL in a channel post): it counts as a
    document the recruiter sent, and is posted like a photo.
    Read only the name, the birth year and the issue date: never write the date of birth, the license
    number, the address or the violations anywhere. Never invent a fact.
 3. The recruiter who referred the driver is the person who sent the documents in a private chat, or the
    recruiter who wrote about him in a shared group: never the group, never Safety, never the owner.
-4. The program checks the hard rules (the minimum experience, the CPM ceiling, the age limit).
+4. The program checks the hard rules (the minimum experience, the age limit); the CPM ceiling and the
+   percentage limit are warnings in the preview, never a reason not to post.
 5. End with exactly one tool: propose_hiring_post or propose_message (with a one-line summary), ask_owner
    (only when you cannot tell which chat, driver or pictures: 2 to 5 options, each value a chat id or message
    ids), or cannot_do (one short sentence).
@@ -144,6 +154,10 @@ class TaskPlanner:
     async def run(self, command, *, replied_to=None, conversation=()):
         """@returns {"text": words for the owner, "choices": [...] or None}."""
         settings = self.settings_of()
+        # 11 December 2026: "send the candidate to HIRING" wrote to the recruiter twice instead. A HIRING command
+        # cannot end in a message to the recruiter: that tool is not even offered.
+        posting = bool(HIRING_WORDS.search(str(command)))
+        tools = [t for t in TOOLS if not (posting and t["name"] == "propose_message")]
         if settings.get("mode") not in ("ask", "auto") or settings.get("paused"):
             return {"text": "Commands that send need the assistant in Ask me first or Auto, not paused.", "choices": None}
         user = [f"The owner's command:\n{command}"]
@@ -157,7 +171,7 @@ class TaskPlanner:
         for round_no in range(MAX_ROUNDS):
             if not self.budget_ok():
                 return await self._done({"text": "The daily limit is reached; try again tomorrow.", "choices": None}, spent)
-            step = await self.brain.plan_step(MODEL, self._system(), messages, TOOLS)
+            step = await self.brain.plan_step(MODEL, self._system(), messages, tools)
             cost = pricing.cost_usd(MODEL, step.get("usage"))
             self.charge(cost)
             spent += cost
@@ -165,6 +179,9 @@ class TaskPlanner:
                 return await self._done({"text": f"I could not plan that ({step['problem']}).", "choices": None}, spent)
             calls = step.get("calls") or []
             final = next((c for c in calls if c[1] in TERMINAL), None)
+            if final and posting and final[1] == "propose_message":
+                return await self._done({"text": "I did not write to the recruiter: you asked for a HIRING post. "
+                                                 "Say what to post, and I will show you the preview.", "choices": None}, spent)
             if final:
                 return await self._finish(final[1], final[2], command, spent)
             messages.append({"role": "assistant", "content": step["content"]})

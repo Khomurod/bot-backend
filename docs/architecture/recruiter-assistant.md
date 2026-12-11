@@ -432,9 +432,9 @@ take this CDL from this chat and send it to hiring; very carefully".
   are read from the CDL, and the years from the CDL-A original issue date on the
   MVR or CDL when nobody gave them (`look_at_documents`: photos, image files and
   PDFs in memory only; the birth year only checks the age limit and is kept
-  nowhere). Every caption line is always there: a missing CPM is the owner's
-  standard offer from the rules, and missing years with no issue date mean the
-  recruiter is asked first (a post without those lines was "not our template").
+  nowhere). Every caption line is always there: a missing CPM is the standard
+  80 CPM, missing years say "? yrs", each said in the preview; a HIRING command
+  never turns into a message to the recruiter (talk doc, 11 December 2026).
   The post is one album of PICTURES (an image sent as a file goes as a photo):
   CDL front, back, the other cards; never a PDF (Safety pulls the MVR and PSP).
   Without a HIRING chat on the page only the post is refused. A driver paid a
@@ -450,8 +450,8 @@ take this CDL from this chat and send it to hiring; very carefully".
   `cannot_do`. At most 8 turns; its cost counts toward the daily limit.
 - **Built and checked in code** (`hiring.py`, again in the hub): the source is
   a chat it reads; every message is in that chat and is a photo, video or file,
-  at most 10; the name is letters only; years and CPM are numbers inside the
-  owner's limits (under the minimum or above the ceiling is refused in words).
+  at most 10; the name is letters only; under the minimum years is refused; a CPM
+  or percentage above the owner's limit is a warning on the preview, never a refusal.
   The caption is the owner's fixed template, and its only link is "3rd party's
   referral" to the recruiter's own profile, built from the resolved account.
   The destination is `hiring_chat_id` from the page (a test group first) and

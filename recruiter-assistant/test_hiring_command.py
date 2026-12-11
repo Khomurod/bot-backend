@@ -51,7 +51,6 @@ class BuildTest(unittest.TestCase):
     def test_what_is_refused_in_words(self):
         cases = {
             "the minimum we can hire is 2 yrs": {**PLAN, "years_of_experience": 1.5},
-            "above the ceiling": {**PLAN, "cpm": 90},
             "letters only": {**PLAN, "last_name": "<a href=x>"},
             "not in": {**PLAN, "message_ids": [5, 99]},
             "at most 10": {**PLAN, "message_ids": list(range(1, 12))},
@@ -64,6 +63,16 @@ class BuildTest(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
         with self.assertRaises(hiring.Refused):
             build(messages=[msg(5, "sticker"), msg(6), msg(7)])
+        with self.assertRaises(hiring.Refused):
+            build(plan={**PLAN, "comment": "see https://example.com"})
+
+    def test_the_owners_90_cpm_is_posted_with_a_warning_and_his_words_go_under_the_card(self):
+        """11 December 2026: "send the candidate to HIRING, tell it he is asap ready in IL now as comment in
+        the card" was refused twice for 90 CPM, and the owner had accepted 90."""
+        post = build(plan={**PLAN, "cpm": 90, "comment": "he is ready asap, in IL now"})
+        self.assertTrue(post["captionText"].startswith("Company driver - 90 CPM"))
+        self.assertEqual(post["warnings"], ["90 CPM is above your ceiling of 85"])
+        self.assertEqual(post["tag"], "please check his mvr @safety_x, he is ready asap, in IL now")
 
 
 class FakeReader:
@@ -142,6 +151,27 @@ class PlannerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event["draft"]["command"], "take the CDL from Ali and post it to hiring")
         self.assertEqual(base64.b64decode(event["previews"][0]["jpeg"]), b"jpeg-5")
         self.assertAlmostEqual(event["costUsd"], self.spent[0], places=5)
+
+    async def test_a_hiring_command_never_becomes_a_message_to_the_recruiter(self):
+        """11 December 2026: "send to the HIRING group the candidate that Dayana sent" wrote to Dayana instead."""
+        class ToolsBrain(ScriptedBrain):
+            async def plan_step(self, model, system, messages, tools):
+                self.tools = [t["name"] for t in tools]
+                return await super().plan_step(model, system, messages, tools)
+
+        p = self.planner([])
+        p.brain = self.brain = ToolsBrain([[("t1", "propose_message", {"chat_id": SRC, "messages": ["how many yrs of exp?"],
+                                                                          "summary": "ask"})]])
+        out = await p.run("send to the HIRING group the candidate that Ali sent")
+        self.assertNotIn("propose_message", self.brain.tools, "not even offered")
+        self.assertIn("I did not write to the recruiter", out["text"])
+        self.assertEqual([e["source"] for e in self.hub.events], ["system"], "only the cost, no message to send")
+        p = self.planner([[("t1", "propose_hiring_post", {**PLAN, "cpm": 90, "comment": "he is ready asap, in IL now"})]])
+        out = await p.run("it is okay, do it now: post the driver Ali sent to hiring at 90 cpm, he is ready asap in IL now")
+        h = self.hub.events[0]["draft"]["hiring"]
+        self.assertTrue(h["captionText"].startswith("Company driver - 90 CPM"), "the owner's 90 is used")
+        self.assertEqual((h["warnings"], h["tag"]), (["90 CPM is above your ceiling of 85"],
+                                                    "please check his mvr @safety_x, he is ready asap, in IL now"))
 
     async def test_a_chat_outside_the_folders_is_refused_to_the_model_in_words(self):
         p = self.planner([[("t1", "read_chat", {"chat_id": 999, "before_id": 0, "limit": 10})],

@@ -151,6 +151,23 @@ test('a HIRING post from photos is checked like any other, and its preview says 
   }
 });
 
+test('a limit is a warning on the preview and the owner\'s words go under the card (11 December 2026)', () => {
+  const body = hiringBody(undefined);
+  delete body.draft.hiring.upload;
+  body.messageIds = ['5'];
+  Object.assign(body.draft.hiring, {
+    groups: [[5]],
+    caption: 'Company driver - 90 CPM\n\nBOE BILL\n? yrs of exp\n\n<a href="https://t.me/april_hr">3rd party\'s referral</a>',
+    tag: 'please check his mvr and psp @safety_x, he is ready asap, in IL now',
+    warnings: ['90 CPM is above your ceiling of 85', 'the years of experience are not known: the post says ? yrs'],
+  });
+  const event = validate(body, 'ask', { hiringChatId: HIRING });
+  const notice = noticeFor({ ...event, outcome: 'decided' });
+  assert.match(notice, /Company driver - 90 CPM\n\nBOE BILL\n\? yrs of exp/);
+  assert.match(notice, /reply under it: please check his mvr and psp @safety_x, he is ready asap, in IL now/);
+  assert.match(notice, /⚠️ Check before ✅: 90 CPM is above your ceiling of 85; the years of experience are not known/);
+});
+
 const TOKEN = 'f'.repeat(64);
 const worker = {
   isWorkerToken: (t) => t === TOKEN, noteWorkerHeartbeat: () => {}, workerStatus: () => ({ running: true }),

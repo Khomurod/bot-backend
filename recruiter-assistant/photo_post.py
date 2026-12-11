@@ -10,7 +10,8 @@ assistant", with a few words ("send to hiring, from April"). The hub keeps them 
   issue date (only for the years), the restrictions, the medical card's expiry, which photo is which,
   and whom the owner named. Never a licence number, a date of birth or an address.
 - The rules are checked in code (hiring.build_upload): CDL-A, the minimum years, the age limit;
-  automatic-only is fine; pay the owner did not give is the standard 80 CPM. The photos go as one
+  automatic-only is fine; pay the owner did not give is the standard 80 CPM; a CPM above
+  his ceiling or years nobody can read are warnings in the preview, not refusals. The photos go as one
   album in the order CDL front, CDL back, medical card; any other photo is left out and said so.
 - The referral link is the recruiter the owner named, found among the chats it reads (their current
   @username), never made up. No name, or one that fits no chat or several: the owner is asked, and
@@ -49,9 +50,10 @@ READ_SCHEMA = {
         "cdl_a_original_issue": {"type": "string"},
         "restrictions": {"type": "array", "items": {"type": "string"}},
         "med_card_expires": {"type": "string"}, "recruiter": {"type": "string"}, "cpm": {"type": "integer"},
+        "comment": {"type": "string"},
     },
     "required": ["photos", "last_name", "first_name", "birth_year", "cdl_class", "cdl_a_original_issue",
-                 "restrictions", "med_card_expires", "recruiter", "cpm"],
+                 "restrictions", "med_card_expires", "recruiter", "cpm", "comment"],
     "additionalProperties": False,
 }
 READ_JOB = """You read photos of a truck driver's documents that the owner of a US trucking company sent you,
@@ -67,7 +69,8 @@ Return:
 - restrictions: the CDL restrictions in plain words (for example "automatic only"), [] when none;
 - med_card_expires: the medical card's expiry as YYYY-MM ("" when there is none);
 - recruiter: the person the owner says the driver is from ("from April" → "April"), "" when he names none;
-- cpm: the pay per mile the owner gave in his words, 0 when he gave none.
+- cpm: the pay per mile the owner gave in his words, 0 when he gave none;
+- comment: words the owner wants under the card ("he is ready asap, in IL now"), "" when none.
 Never write a licence number, a full date of birth or an address anywhere."""
 
 
