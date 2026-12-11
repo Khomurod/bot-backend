@@ -74,6 +74,8 @@ class PrivacyTest(unittest.TestCase):
             self.assertNotIn(gone, text)
         self.assertIn("CDL-A since 2021", text)
         self.assertIn("41 years old", text)
+        self.assertEqual(privacy.scrub("photo #1191541 and post #380173"), "photo #1191541 and post #380173",
+                         "message references stay")
 
 
 class SafetyAnswersTest(unittest.TestCase):

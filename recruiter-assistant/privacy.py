@@ -11,7 +11,8 @@ import re
 _DATE = re.compile(r"\b(?:\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2}|(?:19|20)\d{2}[/.-]\d{1,2}[/.-]\d{1,2})\b")
 _DOB = re.compile(r"\b(?:DOB|D\.O\.B\.?|date of birth|born)\s*[:\-]?\s*[^,;.\n]{0,25}", re.IGNORECASE)
 _LICENCE = re.compile(r"\b(?:DL|CDL|licen[cs]e)\s*(?:no\.?|number|#)\s*[:\-]?\s*[A-Z0-9-]{4,}\b", re.IGNORECASE)
-_LONG_ID = re.compile(r"\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{6,}\b")
+# "#1191541" is a message reference the owner needs in the notice, not an id from a CDL: kept.
+_LONG_ID = re.compile(r"(?<![#\w])(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{6,}\b")
 _ADDRESS = re.compile(r"\b\d{2,6}\s+(?:[A-Z][a-z]+\s){1,3}(?:St|Street|Ave|Avenue|Rd|Road|Dr|Drive|Ln|Lane|Blvd|Ct|Way)\b\.?")
 HIDDEN = "[hidden]"
 
