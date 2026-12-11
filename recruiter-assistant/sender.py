@@ -62,7 +62,7 @@ class Sender:
         items = forwarded if isinstance(forwarded, list) else [forwarded]
         return [getattr(m, "id", None) for m in items if m is not None]
 
-    async def album(self, to, from_chat, message_ids, caption_html=None):
+    async def album(self, to, from_chat, message_ids, caption_html=None, reply_to=None):
         """Send pictures that are already in Telegram as one album: photos by reference (no download), an
         image sent as a file as a photo (read into memory only; 9 December 2026: HIRING posts are photos,
         never files).
@@ -86,7 +86,8 @@ class Sender:
             else:
                 files.append(m.media)
         captions = [caption_html or ""] + [""] * (len(found) - 1)
-        sent = await self.client.send_file(to, files, caption=captions, parse_mode="html")
+        extra = {"reply_to": int(reply_to)} if reply_to else {}
+        sent = await self.client.send_file(to, files, caption=captions, parse_mode="html", **extra)
         await self._mark_unread(to)
         items = sent if isinstance(sent, list) else [sent]
         return [getattr(m, "id", None) for m in items if m is not None]

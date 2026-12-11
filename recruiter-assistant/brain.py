@@ -105,6 +105,20 @@ class Brain:
     async def pick_posts(self, model, system, user_text):
         return await self._ask(model, system, user_text, SCAN_SCHEMA, "low")
 
+    async def review(self, model, system, user_text, schema):
+        """The pre-send check (presend.py). A failure is returned as a problem and never stops the worker
+        (unlike a refused decision): the draft it was checking is then held for the owner."""
+        try:
+            response = await self.client.messages.create(
+                model=model, max_tokens=1000, system=system, messages=[{"role": "user", "content": user_text}],
+                output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+            )
+        except anthropic.APIError as err:
+            return {"text": "", "problem": f"the check could not run ({getattr(err, 'status_code', None) or type(err).__name__})",
+                    "usage": {}, "model": model}
+        text, problem = _text(response)
+        return {"text": text, "problem": problem, "usage": _usage(response), "model": model}
+
     async def command(self, model, system, user_text):
         """The owner's own words (commands.py)."""
         return await self._ask(model, system, user_text, COMMAND_SCHEMA, "medium")

@@ -60,3 +60,12 @@ test('older drafts of a conversation, or those the owner answered, are retired; 
   assert.deepEqual((await approvals.supersedeInChat('501', { ownerMessageId: '10' })).map((e) => e.id), [third]);
   assert.deepEqual(await approvals.supersedeInChat('501', {}), [], 'nothing without a reason');
 });
+
+test('a HIRING post prepared from the chat is never retired by a newer decision', { skip: skipWithoutPg() }, async (t) => {
+  const { h, events, approvals } = await setup(t);
+  const post = await waiting(h, events, { action: 'post_hiring', messageIds: ['5'], draft: { hiring: { to: '-100777' } } });
+  const newer = await waiting(h, events, { messageIds: ['9'] });
+  assert.deepEqual(await approvals.supersedeInChat('501', { newerThanId: newer }), []);
+  const status = (await h.query('SELECT status FROM recruiter_assistant_events WHERE id = $1', [post])).rows[0].status;
+  assert.equal(status, 'awaiting');
+});

@@ -242,7 +242,11 @@ for the owner in the last two hours when a chat is first read, and adds a
 driver's phone that a recruiter sends later to the driver's HIRING card. In
 the groups it reads the message a post replies to, never offers a post with a
 red flag, asks the owner first about what the rules do not cover, opens one
-chat per driver a day, and tells one "Needs you" per chat in 15 minutes. It
+chat per driver a day, and tells one "Needs you" per chat in 15 minutes. It sees
+the recruiter's photos (a CDL, a medical card, a screenshot) and turns a fitting
+driver's documents into a HIRING preview for the owner's ✅; it knows Safety's
+answer for each posted driver; religion, origin and race never count; a second
+model call checks every message before it can go out. It
 skips a post that asks for a driver, keeps owner-operator and lease offers (not
 lease-to-own), asks the owner first before opening a recruiter he already talks
 to, and says "bro" only where the owner does; real cases are replayed before

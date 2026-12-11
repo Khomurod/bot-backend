@@ -36,7 +36,7 @@ class HiringCardsTest(unittest.IsolatedAsyncioTestCase):
                               card(11, "SMITH ANN", "https://t.me/someone_else"), card(13, "FAKE CARD", "tg://user?id=42", owner=False)])
         cards = hiring_context.HiringCards(reader, clock=lambda: 0)
         text = await cards.text({"hiringChatId": str(HIRING)}, 42, "rec_ali")
-        self.assertIn("- ROE JANE (2026-12-08)\n- DOE JOHN (2026-12-08)", text)
+        self.assertIn("- ROE JANE (2026-12-08): no Safety answer yet\n- DOE JOHN (2026-12-08): no Safety answer yet", text)
         self.assertNotIn("SMITH ANN", text)
         self.assertNotIn("FAKE CARD", text, "only the owner's own cards")
         await cards.text({"hiringChatId": str(HIRING)}, 42, "rec_ali")
