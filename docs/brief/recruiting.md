@@ -256,7 +256,10 @@ and a weekly digest proposes rules for his ✅. In "Talk to the assistant" one
 message may carry several settings and rules at once (one ✅ applies them all,
 one bad item and none), and questions such as "what did Leo send today?",
 "who is waiting on Safety?" or "today's report" are answered by reading only,
-with no CDL number, date of birth, address or SSN in the answer. It
+with no CDL number, date of birth, address or SSN in the answer. The owner's
+words can send, skip or rewrite-and-send drafts waiting for ✅ (exact drafts
+only, asked when unclear; a rewrite is checked again), and fix or delete a
+message the app itself sent, after a preview and ✅ (never one he typed). It
 skips a post that asks for a driver, keeps owner-operator offers and team lease
 (never a solo lease or lease-to-own: in a chat, such a reply waits for the
 owner's ✅), asks the owner first before opening a recruiter he already talks

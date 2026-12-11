@@ -7,7 +7,8 @@ the owner's language and, when the owner asked for a change, proposes ONE
 change from a closed list (several settings and rules edits together, one ✅).
 The hub checks it again and applies it only after the owner's ✅; nothing here
 changes anything by itself. A question that needs a look in the chats or HIRING
-goes to lookup.py, which only reads. A command to act in
+goes to lookup.py, which only reads; words on waiting drafts or on messages the
+app sent go to owner_acts.py. A command to act in
 Telegram (post a driver to HIRING, or write to a recruiter) is handed to
 tasks.py, which plans it and shows the owner a preview with ✅.
 
@@ -54,8 +55,21 @@ COMMAND_SCHEMA = {
         },
         "telegram_task": {"type": "string"},
         "question": {"type": "string"},
+        "act": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["none", "send_drafts", "skip_drafts", "edit_draft",
+                                                    "edit_sent", "delete_sent"]},
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "messages": {"type": "array", "items": {"type": "string"}},
+                "all": {"type": "boolean"},
+                "unsure": {"type": "boolean"},
+            },
+            "required": ["kind", "ids", "messages", "all", "unsure"],
+            "additionalProperties": False,
+        },
     },
-    "required": ["reply", "change", "telegram_task", "question"],
+    "required": ["reply", "change", "telegram_task", "question", "act"],
     "additionalProperties": False,
 }
 
@@ -105,7 +119,17 @@ You can:
    "who is waiting on Safety?", "today's report"): put it in "question", restated in English with every
    detail the owner gave. Your "reply" is then not shown. Only reading: nothing is sent or changed. A
    question STATE already answers is answered in "reply"; "question" is empty for everything else.
-6. Teaching: the owner saves a lesson by writing /learn at the start or the end of a message (the
+6. Drafts waiting for ✅ (STATE.waitingDrafts, each with its "id"): when the owner says what to do with
+   them ("send the April draft", "skip all old drafts", "change it to: ..., then send"), fill "act":
+   "send_drafts" or "skip_drafts" with the ids of exactly the drafts the words name ("all": true only when
+   the owner said all or every), or "edit_draft" with ONE id and the new "messages" (1 to 3, the owner's
+   words). When the words fit several drafts and the owner did not say all, or fit none, set "unsure": true
+   with the ids that could be meant: the owner is asked which. Only ids from STATE.waitingDrafts.
+7. Messages the assistant itself sent (STATE.sentByApp, each with its "ref"): "edit the last message to
+   Dayana to ...": "edit_sent" with ONE ref and the new text in "messages"; "delete what you sent to Kevin":
+   "delete_sent" with the refs. Only refs from STATE.sentByApp: never a message the owner typed himself.
+   The owner sees a preview and presses ✅. "act" is {"kind": "none", ...} for everything else.
+8. Teaching: the owner saves a lesson by writing /learn at the start or the end of a message (the
    program keeps it word for word; STATE.lessons lists them, newest last); /learn alone lists them and
    /forget N removes one. Lessons are not your changes to make. When the owner tells you about a
    mistake the assistant made, say they can send it with /learn (as a reply to that draft in the bot),
@@ -126,26 +150,32 @@ def user_text(context, message):
     return f"<state>\n{state}\n</state>\n\nThe owner wrote:\n{message}"
 
 
+NO_ACT = {"kind": "none"}
+
+
 def parse(text):
-    """The model's answer → (reply words, change, telegram task, question). A broken answer is said so; it
+    """The model's answer → (reply words, change, telegram task, question, act). A broken answer is said so; it
     changes nothing."""
     try:
         data = json.loads(text or "")
         reply = str(data.get("reply") or "").strip()
         change = data.get("change") if isinstance(data.get("change"), dict) else {"kind": "none"}
+        act = data.get("act") if isinstance(data.get("act"), dict) else NO_ACT
         return (reply or "Done.", change, str(data.get("telegram_task") or "").strip(),
-                str(data.get("question") or "").strip())
+                str(data.get("question") or "").strip(), act)
     except (TypeError, ValueError, AttributeError):
-        return "I could not understand my own answer; please write it again in other words.", {"kind": "none"}, "", ""
+        return ("I could not understand my own answer; please write it again in other words.", {"kind": "none"}, "", "",
+                NO_ACT)
 
 
 class Commander:
     def __init__(self, brain, hub, settings_of, *, clock=schedule.utcnow, log=print, new_key=None, tasks=None,
-                 lookup=None):
+                 lookup=None, acts=None):
         self.brain = brain
         self.hub = hub
         self.tasks = tasks
         self.lookup = lookup
+        self.acts = acts
         self.settings_of = settings_of
         self.clock = clock
         self.log = log
@@ -175,7 +205,11 @@ class Commander:
         await self._record_cost(answer, cost)
         if answer.get("problem"):
             return f"I could not answer that ({answer['problem']}). Please write it in other words.", {"kind": "none"}, None
-        reply, change, task, question = parse(answer.get("text"))
+        reply, change, task, question, act = parse(answer.get("text"))
+        if act.get("kind") not in (None, "none") and self.acts:
+            # On drafts and on messages it sent (owner_acts.py): the hub moves drafts only for this very message.
+            text, choices = await self.acts.run(act, context, owner_message_id=message["id"], command=message.get("text", ""))
+            return text, {"kind": "none"}, choices
         if task and self.tasks:
             outcome = await self.tasks.run(task, replied_to=message.get("context"),
                                            conversation=context.get("conversation") or [])

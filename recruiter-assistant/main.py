@@ -67,6 +67,7 @@ async def run(conf):
     from commands import Commander
     from learner import Learner
     from lookup import Lookup
+    from owner_acts import OwnerActs
     from outbox import Outbox
     from sender import Sender
     from live_replay import ReplayRunner
@@ -100,7 +101,8 @@ async def run(conf):
                         charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     lookup = Lookup(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids, pipeline.hiring_ids,
                     charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
-    commander = Commander(brain, hub, lambda: pipeline.settings, log=log, tasks=tasks, lookup=lookup)
+    acts = OwnerActs(reader, hub, lambda: pipeline.settings, lambda: pipeline.finisher.presend, pipeline._limits, log=log)
+    commander = Commander(brain, hub, lambda: pipeline.settings, log=log, tasks=tasks, lookup=lookup, acts=acts)
 
     async def listen_to_owner():
         # A long poll: the hub answers at once when the owner writes, or after 25 seconds of quiet.

@@ -27,6 +27,7 @@ const replay = require('../../services/recruiterAssistant/replay');
 const safetySettings = require('../../database/safetyApprovals/settings');
 const openedChats = require('../../database/recruiterAssistant/openedChats');
 const report = require('../../database/recruiterAssistant/report');
+const ownerActs = require('../../services/recruiterAssistant/ownerActs');
 const { normaliseTelegramInfo } = require('../../lib/recruiterAssistant/telegramInfo');
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -236,6 +237,16 @@ function createRecruiterAssistantInternalRouter({ telegram = null, worker = work
       return res.json(await report.today(settings.timezone));
     } catch (err) {
       return fail(res, err, 'report');
+    }
+  });
+
+  // The owner's words on drafts waiting for ✅ (ownerActs.js): only for the owner's message being answered.
+  router.post('/drafts', async (req, res) => {
+    try {
+      return res.json(await ownerActs.draftsFromWorker(req.body || {}, { telegram }));
+    } catch (err) {
+      if (err instanceof ownerActs.OwnerActError) return res.status(400).json({ error: err.message });
+      return fail(res, err, 'drafts');
     }
   });
 

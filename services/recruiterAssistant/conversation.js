@@ -28,6 +28,7 @@ const { parseTeaching } = require('../../lib/recruiterAssistant/learn');
 const { safeSend } = require('../telegramHtml');
 const workerService = require('./worker');
 const learning = require('./learning');
+const ownerActs = require('./ownerActs');
 
 const PROPOSAL_PATTERN = /^rasp:(\d{1,18}):([yn])$/;
 const MAX_WAIT_SECONDS = 25;
@@ -128,11 +129,13 @@ function waitForMessage(seconds) {
 /** What the model is given besides the owner's words: the state of things, never a credential. */
 async function contextForWorker() {
   const s = await settingsStore.getSettings();
-  const [spentTodayUsd, recent, history, learned] = await Promise.all([
+  const [spentTodayUsd, recent, history, learned, acts] = await Promise.all([
     eventsStore.spentToday(s.timezone),
     eventsStore.listRecent(25),
     messagesStore.recent(12),
     learning.overview(),
+    // 11 December 2026: what the owner may act on in words (ownerActs.js); unreadable, it is simply not offered.
+    ownerActs.forContext().catch(() => ({ waitingDrafts: [], sentByApp: [] })),
   ]);
   return {
     settings: {
@@ -155,6 +158,8 @@ async function contextForWorker() {
     conversation: history.map((m) => ({ role: m.role, text: m.text })),
     lessons: learned.lessons.map((l) => ({ id: l.id, text: l.text, at: l.createdAt })),
     pastAnswersLearned: learned.examples.count,
+    waitingDrafts: acts.waitingDrafts,
+    sentByApp: acts.sentByApp,
   };
 }
 

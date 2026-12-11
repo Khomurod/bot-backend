@@ -4,10 +4,14 @@ It sends exactly what the owner approved, nothing else: plain text messages
 (also as a reply to one message), forwards, an album of photos or files that
 are already in Telegram (sent by reference: nothing is downloaded), "mark as
 unread" afterwards so the owner still sees the chat as new in the Telegram
-app, and ONE kind of edit: a driver's phone added as one line to the owner's
-own HIRING card (phones.py checks the card again first). It cannot delete, pin
-or read-acknowledge anything, and edits nothing else; test_read_only.py allows
-these five calls in this file and nowhere else.
+app, a driver's phone added as one line to the owner's own HIRING card
+(phones.py checks the card again first), and (11 December 2026) an edit or a
+delete for everyone of a message the app itself sent, on the owner's ✅ under
+its preview (the hub checked it against its own records of what the app sent;
+here the message must still be the account's own and, for an edit, still say
+what the preview showed). It cannot pin or read-acknowledge anything, and edits
+or deletes nothing else; test_read_only.py allows these six calls in this file
+and nowhere else, and edits and deletes only in these three functions.
 
 Pacing: a person types; a few seconds pass between messages, so a burst of
 three does not arrive at once (and Telegram's flood limits stay far away).
@@ -113,6 +117,25 @@ class Sender:
             raise SendError("the card changed or already has a phone, so it was not edited")
         await self.client.edit_message(chat_id, int(message_id), new_html, parse_mode="html")
         return [int(message_id)]
+
+    async def edit_sent(self, chat_id, message_id, text, old_text):
+        """Edit a message the app sent: only the account's own, and only while it still says what the preview showed."""
+        found = await self.client.get_messages(chat_id, ids=int(message_id))
+        if found is None or not getattr(found, "out", False):
+            raise SendError("the message is gone or is not yours")
+        if " ".join(str(found.message or "").split()) != " ".join(str(old_text or "").split()):
+            raise SendError("the message changed since the preview, so it was not edited")
+        await self.client.edit_message(chat_id, int(message_id), text)
+        return [int(message_id)]
+
+    async def delete_sent(self, chat_id, message_ids):
+        """Delete for everyone messages the app sent: only the account's own, all of them or none."""
+        ids = [int(i) for i in message_ids]
+        found = await self.client.get_messages(chat_id, ids=ids)
+        if not ids or any(m is None or not getattr(m, "out", False) for m in found):
+            raise SendError("a message is gone or is not yours, so nothing was deleted")
+        await self.client.delete_messages(chat_id, ids, revoke=True)
+        return []
 
     async def opener(self, group_id, post_id, messages):
         """Write to a post's author: the first message, the forwarded post, then the rest."""

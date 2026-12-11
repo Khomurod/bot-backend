@@ -167,7 +167,7 @@ class RoutingTest(unittest.IsolatedAsyncioTestCase):
         text = json.dumps({"reply": "Press ✅", "change": {"kind": "change", "summary": "3 rules", "settings": [],
                                                           "rules_add": ["a", "b"], "rules_replace": [{"old": "x", "new": "y"}]},
                            "telegram_task": "", "question": ""})
-        reply, change, task, question = commands.parse(text)
+        reply, change, task, question, _act = commands.parse(text)
         self.assertEqual((change["rules_add"], change["rules_replace"], task, question), (["a", "b"], [{"old": "x", "new": "y"}], "", ""))
 
 

@@ -14,6 +14,7 @@
 const settingsStore = require('../../database/recruiterAssistant/settings');
 const eventsStore = require('../../database/recruiterAssistant/events');
 const approvalsStore = require('../../database/recruiterAssistant/approvals');
+const ownerActsStore = require('../../database/recruiterAssistant/ownerActs');
 const { noticeFor, sendPlan, approvalKeyboard } = require('../../lib/recruiterAssistant/messages');
 const trust = require('../../lib/recruiterAssistant/trust');
 const trustStore = require('../../database/recruiterAssistant/trust');
@@ -24,7 +25,9 @@ const { safeSend } = require('../telegramHtml');
 
 const SOURCES = ['chat', 'scan', 'catch_up', 'system', 'command'];
 const OUTCOMES = ['decided', 'filtered', 'budget_reached', 'error'];
-const ACTIONS = ['reply', 'post_hiring', 'ask_owner', 'silent'];
+const ACTIONS = ['reply', 'post_hiring', 'ask_owner', 'silent', 'edit_sent', 'delete_sent'];
+// 11 December 2026: the owner's word to fix or remove a message the app itself sent (ownerActs.js).
+const FIXES = ['edit_sent', 'delete_sent'];
 const RELAYS = ['approved', 'not_approved', 'question'];
 const KEY = /^[A-Za-z0-9:_-]{1,120}$/;
 const CHAT_ID = /^-?[1-9]\d{0,18}$/;
@@ -193,6 +196,10 @@ function cleanDraft(draft, settings = null) {
   if (RELAYS.includes(draft.relay)) out.relay = draft.relay;
   // A relay answers the recruiter's message that offered the driver, so it is clear which driver.
   if (out.relay && MESSAGE_ID.test(String(draft.reply_to ?? ''))) out.reply_to = Number(draft.reply_to);
+  // A message the app sent, to edit or delete on the owner's ✅: its ids and what it says now.
+  const sentIds = Array.isArray(draft.sent_ids) ? draft.sent_ids.slice(0, 10).map(String).filter((i) => MESSAGE_ID.test(i)) : [];
+  if (sentIds.length) out.sent_ids = sentIds.map(Number);
+  if (Array.isArray(draft.old)) out.old = draft.old.slice(0, 10).map((t) => text(t, 500) || '');
   // The owner's own command that wrote this draft (9 December 2026: "ask the rest" to a recruiter).
   const command = text(draft.command, 500);
   if (command) out.command = command;
@@ -229,6 +236,19 @@ function validate(body, mode, settings = null) {
     cacheWriteTokens: count(b.cacheWriteTokens),
     costUsd: cost,
   };
+}
+
+/**
+ * An edit or a delete (11 December 2026) is the owner's command, about messages the app itself sent
+ * in this chat: its own records say so (`sent_message_ids`), never the worker's word. Throws.
+ */
+async function checkFix(event) {
+  const d = event.draft || {};
+  const ids = d.sent_ids || [];
+  const ok = event.source === 'command' && event.chatId && ids.length
+    && (event.action === 'delete_sent' || (ids.length === 1 && (d.messages || []).length === 1 && d.messages[0]));
+  if (!ok) throw new WorkerEventError('fix');
+  if (!await ownerActsStore.allSentByApp(event.chatId, ids)) throw new WorkerEventError('fix: not sent by the app');
 }
 
 /**
@@ -277,6 +297,7 @@ async function showPictures(telegram, ownerTelegramId, previews) {
 async function recordWorkerEvent(body, { telegram } = {}) {
   const settings = await settingsStore.getSettings();
   const event = await foldRepeatOpener(validate(body, settings.mode, settings));
+  if (FIXES.includes(event.action)) await checkFix(event);
   // A simple reply goes by itself at a lower certainty than the owner's setting (migration 0127).
   const lower = event.draft ? trust.autoMinFor(event, settings.autoMinConfidence, await trustStore.streaks().catch(() => ({}))) : null;
   if (lower) event.draft.auto_min = lower;

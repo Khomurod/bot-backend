@@ -54,6 +54,7 @@ stub('database/recruiterAssistant/messages.js', {
   stuck: async () => [],
 });
 const lessons = [];
+stub('database/recruiterAssistant/ownerActs.js', { waiting: async () => [], recentSent: async () => [] });
 stub('database/recruiterAssistant/learning.js', {
   addLesson: async (source, text, context) => { const l = { id: String(lessons.length + 1), source, text, context, active: true, createdAt: new Date() }; lessons.push(l); return l; },
   activeLessons: async () => lessons.filter((l) => l.active),
