@@ -49,7 +49,8 @@ test('the draft a correction answers: the newest unsent reply in the chat in the
   assert.equal(found.id, stale);
   assert.equal(found.draft.messages[0], 'stale');
   await add('sent', 'sent', 0);
-  assert.equal(await corrections.draftBefore('501', new Date().toISOString()), null,
+  // A minute ahead: the database's NOW() and this process's clock may differ by a few milliseconds.
+  assert.equal(await corrections.draftBefore('501', new Date(Date.now() + 60000).toISOString()), null,
     'the newest draft went out: the owner followed it, no correction');
   const c = { chatId: '501', ownerMessageId: '11', eventId: stale, replyType: 'checking', saidAt: new Date().toISOString(),
     situation: 'how much?', appDraft: 'stale', ownerReply: 'did he do SAP?' };
