@@ -64,6 +64,7 @@ class Pipeline:
         self.last_event_at = None
         self.retry_chats = set()
         self.opened_now = set()
+        self.notes = set()  # (chat, message) of safety_note.py: told to a recruiter, answers nothing
         self._locks = {}
         self.asker = Asker(brain, lambda: self.settings, self.charge, self.budget_ok)
 
@@ -317,7 +318,7 @@ class Pipeline:
             return
         # One read serves both: the last messages for the model, and which are new.
         history = await self.reader.history(chat_id, HISTORY)
-        new = [m for m in history if m.id > self.cursors[key]]
+        new = [m for m in history if m.id > self.cursors[key] and (chat_id, m.id) not in self.notes]
         if not new:
             return
         newest = new[-1]
@@ -417,8 +418,9 @@ class Pipeline:
             post = by_id[match["message_id"]]
             match["author_id"] = str(post.sender_id) if post.sender_id else None
             match["post_key"] = scanning.post_key(post.text)
-            if match.get("action") == "reply" and post.sender_id and await courtesy.known_recruiter(self.reader, post.sender_id):
-                match["held_by"] = list(match.get("held_by") or []) + [courtesy.KNOWN_RECRUITER]
+            hold = await courtesy.opening_hold(self.reader, post, self.clock()) if match.get("action") == "reply" else None
+            if hold:
+                match["held_by"] = list(match.get("held_by") or []) + [hold]
             match, checked = await self.finisher.check_opening(match, post, info)
             await self._record(source, chat_id, info, [post.id], "decided", match, cost=checked)
         summary += f"; {len(kept)} read by the model" + scanning.summary_tail(found, matches, decisions.MIN_CONFIDENCE)

@@ -10,7 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { driverKey, isOpener, isFoldableQuestion, authorVerdict } = require('../lib/recruiterAssistant/repeats');
+const { driverKey, isOpener, isFoldableQuestion, authorVerdict, OPENERS_PER_DAY } = require('../lib/recruiterAssistant/repeats');
 const { noticeFor, sendPlan } = require('../lib/recruiterAssistant/messages');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -28,8 +28,10 @@ let earlier = null;
 let askedLately = false;
 const byAuthor = [];
 let toAuthor = [];
+let openedToday = 0;
+const zones = [];
 const approved = [];
-stub('database/recruiterAssistant/settings.js', { getSettings: async () => ({ mode: 'auto', autoMinConfidence: 85, ownerTelegramId: '42', notifyDrafts: true }) });
+stub('database/recruiterAssistant/settings.js', { getSettings: async () => ({ mode: 'auto', autoMinConfidence: 85, ownerTelegramId: '42', notifyDrafts: true, timezone: 'America/Chicago' }) });
 stub('database/recruiterAssistant/events.js', {
   recordEvent: async (e) => {
     const row = { ...e, id: String(recorded.length + 1), status: 'recorded', autoApproved: false };
@@ -38,6 +40,7 @@ stub('database/recruiterAssistant/events.js', {
   },
   findRecentOpener: async (q) => { lookups.push(q); return earlier; },
   recentOpenersTo: async (author, days) => { byAuthor.push([author, days]); return toAuthor; },
+  openersToday: async (zone) => { zones.push(zone); return openedToday; },
   askedRecently: async () => askedLately,
   markOwnerNotified: async () => {},
 });
@@ -54,7 +57,7 @@ const telegram = { sendMessage: async (chat, text) => { told.push(text); return 
 
 function reset() {
   recorded.length = 0; lookups.length = 0; told.length = 0; approved.length = 0;
-  earlier = null; askedLately = false; byAuthor.length = 0; toAuthor = [];
+  earlier = null; askedLately = false; byAuthor.length = 0; toAuthor = []; openedToday = 0; zones.length = 0;
 }
 
 function opener(over = {}) {
@@ -108,6 +111,22 @@ test('the first opening for a driver goes; the same driver within the day is rec
   assert.deepEqual(approved, ['1'], 'the repeat is not sent');
   assert.equal(told.length, 1, 'and the owner is not told');
   assert.deepEqual(out, { inserted: true, notified: false });
+});
+
+test('the 13th opening of a day is recorded, never sent or asked about', async () => {
+  reset();
+  openedToday = OPENERS_PER_DAY - 1;
+  await recordWorkerEvent(opener(), { telegram });
+  assert.deepEqual(approved, ['1'], 'the 12th goes');
+  assert.deepEqual(zones, ['America/Chicago'], 'a day in the owner\'s time zone');
+  openedToday = OPENERS_PER_DAY;
+  const out = await recordWorkerEvent(opener({ draft: { ...opener().draft, held_by: ['not in your rules: X'] } }), { telegram });
+  assert.equal(recorded[1].action, 'silent');
+  assert.match(recorded[1].reason, /^Not offered: 12 openings already went out today/);
+  assert.deepEqual(approved, ['1']);
+  assert.deepEqual(out, { inserted: true, notified: false });
+  await recordWorkerEvent(opener({ source: 'chat', chatId: '501', draft: { messages: ['got you'], confidence: 92 } }), { telegram });
+  assert.deepEqual(approved, ['1', '3'], 'a reply in a conversation has no such limit');
 });
 
 test('a second "Needs you" about the same chat within 15 minutes is recorded, not told', async () => {

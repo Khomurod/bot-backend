@@ -97,7 +97,7 @@ async def run(conf):
     digest = Digest(brain, hub, charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     replay = ReplayRunner(pipeline)
     outbox = Outbox(reader, Sender(reader.client), hub, log=log, allowed_ids=pipeline.allowed_ids,
-                    on_opened=pipeline.note_opened)
+                    on_opened=pipeline.note_opened, notes=pipeline.notes, watched_ids=pipeline.watched_ids)
     tasks = TaskPlanner(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids,
                         charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     lookup = Lookup(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids, pipeline.hiring_ids,
@@ -132,7 +132,7 @@ async def run(conf):
 
     async def on_outgoing(chat_id, message_id):
         pipeline.note_hiring(chat_id)
-        if chat_id in pipeline.watched_ids():
+        if chat_id in pipeline.watched_ids() and not outbox.note.mine(chat_id, message_id):
             await pipeline.owner_wrote(chat_id, message_id)
             learner.owner_wrote(chat_id)
 

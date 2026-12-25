@@ -30,6 +30,7 @@ stub('database/recruiterAssistant/approvals.js', {
 stub('database/recruiterAssistant/events.js', {
   recordEvent: async (e) => ({ inserted: true, event: { ...e, id: String(nextId++), status: 'recorded' } }),
   findRecentOpener: async () => null,
+  openersToday: async () => 0,
   recentOpenersTo: async () => [],
   askedRecently: async () => false,
   markOwnerNotified: async () => {},

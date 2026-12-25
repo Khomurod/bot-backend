@@ -30,10 +30,12 @@ owner's hourly cap):
   then the owner's tag as a reply under it. When Telegram gives no answer, the
   HIRING chat is read again before anything is said: a post that is there
   counts as posted and is never sent twice; nothing is retried by itself.
+  Then the recruiter is told "checking with safety" (safety_note.py).
 """
 import re
 from datetime import datetime, timedelta, timezone
 
+import safety_note
 import scanning
 from sender import SendError
 
@@ -52,7 +54,7 @@ class NotAllowed(Exception):
 
 class Outbox:
     def __init__(self, reader, sender, hub, log=print, allowed_ids=lambda: set(), on_opened=None,
-                 clock=lambda: datetime.now(timezone.utc)):
+                 clock=lambda: datetime.now(timezone.utc), notes=None, watched_ids=lambda: set()):
         self.reader = reader
         self.clock = clock
         self.sender = sender
@@ -61,6 +63,8 @@ class Outbox:
         self.allowed_ids = allowed_ids
         # Migration 0124: a chat it just opened is read from now on (pipeline.note_opened).
         self.on_opened = on_opened
+        # `notes` is the pipeline's own set: what the note wrote answers nothing (safety_note.py).
+        self.note = safety_note.SafetyNote(reader, ids=notes, watched_ids=watched_ids, clock=clock)
 
     async def run_once(self):
         items = await self.hub.approved()
@@ -80,7 +84,10 @@ class Outbox:
     async def _send(self, item, sent):
         draft = item.get("draft") or {}
         if draft.get("hiring"):
-            return await self._send_hiring(draft["hiring"], sent)
+            outcome, error = await self._send_hiring(draft["hiring"], sent)
+            if outcome == "sent":
+                error = await self._tell_recruiter(draft["hiring"], sent)
+            return outcome, error
         if item.get("action") in ("edit_sent", "delete_sent"):
             return await self._fix_sent(item, draft, sent)
         messages = [m for m in draft.get("messages") or [] if str(m).strip()]
@@ -200,6 +207,26 @@ class Outbox:
                     return "failed", f"the post is in HIRING, but the tag was not added ({type(err).__name__}): add it yourself"
         return "sent", None
 
+    async def _tell_recruiter(self, post, sent):
+        """The driver is in HIRING: "checking with safety" to his recruiter (safety_note.py).
+        @returns None, or what the owner should know (the post itself is there whatever happens here)."""
+        chat_id = int(post["from_chat"])
+        try:
+            if not await self.note.due(post):
+                return None
+            self.note.writing.add(chat_id)
+            try:
+                ids = await self.sender.reply(chat_id, [safety_note.TEXT],
+                                              reply_to=next(iter(safety_note.documents(post)), None))
+                self.note.ids.update((chat_id, i) for i in ids)
+            finally:
+                self.note.writing.discard(chat_id)
+            self._note(sent, chat_id, ids)
+            return None
+        except Exception as err:  # noqa: BLE001 - said to the owner, never retried
+            self.log(f"[RA] the recruiter in {chat_id} was not told: {type(err).__name__}")
+            return f'The recruiter was not told "{safety_note.TEXT}" ({type(err).__name__}): tell them yourself.'
+
     async def _send_upload(self, post, to, sent):
         """Photos the owner gave it himself (photo_post.py): read from the hub's memory, posted as one album."""
         upload = post["upload"]
@@ -265,13 +292,17 @@ class Outbox:
             raise NotAllowed(f"{target} is not a chat you allowed")
         return resolved
 
+    async def _history(self, chat_id):
+        """The chat's newest messages, without the "checking with safety" it wrote itself."""
+        return [m for m in await self.reader.history(chat_id, 5) if (chat_id, m.id) not in self.note.ids]
+
     async def _no_owner_since(self, chat_id, message_ids):
         seen = max((int(i) for i in message_ids), default=0)
-        return not any(m.from_owner and m.id > seen for m in await self.reader.history(chat_id, 5))
+        return not any(m.from_owner and m.id > seen for m in await self._history(chat_id))
 
     async def _still_current(self, chat_id, message_ids):
         answered = max((int(i) for i in message_ids), default=0)
-        history = await self.reader.history(chat_id, 5)
+        history = await self._history(chat_id)
         if not history:
             return False
         newest = history[-1]

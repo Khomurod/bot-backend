@@ -155,7 +155,8 @@ class SafetyRelay:
             return True
         info = await p.reader.chat_brief(chat_id)
         recent = sorted(await p.reader.history(chat_id, 20), key=lambda x: x.id)
-        if not self.ignore_owner and m.date and any(x.from_owner and x.date and x.date > m.date for x in recent):
+        if not self.ignore_owner and m.date and any(
+                x.from_owner and x.date and x.date > m.date and (chat_id, x.id) not in p.notes for x in recent):
             p.log(f"[RA] Safety relay: you already wrote in the chat after {about}")
             return False
         if kind == "question" and OWNER_ONLY.search(str(m.text)):

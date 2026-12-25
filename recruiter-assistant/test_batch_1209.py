@@ -2,11 +2,13 @@
 owner already talks to, and the replay of cases. Made-up posts, names and ids.
 """
 import unittest
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import courtesy
 import prefilter
 import replay
+from chat_message import ChatMessage
 
 
 class PrefilterTest(unittest.TestCase):
@@ -70,10 +72,27 @@ class BroTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await courtesy.mind_bro(decision, FakeReader(fail=True), 7))["messages"], ["thanks"],
                          "not knowing means not saying it")
 
-    async def test_a_known_recruiter_is_one_with_a_chat(self):
-        self.assertTrue(await courtesy.known_recruiter(FakeReader([said("Hello")]), 601))
-        self.assertFalse(await courtesy.known_recruiter(FakeReader([]), 601))
-        self.assertFalse(await courtesy.known_recruiter(FakeReader(fail=True), 601))
+    async def test_a_known_recruiter_waits_only_when_unanswered_or_maybe_the_same_driver(self):
+        # 25 December 2026: having a chat with the author is no reason to ask by itself.
+        now = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+        words = "Company driver, 5 yrs exp, OTR dry van, 80 cpm, Atlanta GA, clean MVR, no SAP, ready"
+        post = ChatMessage(id=6, chat_id=-100, text=words, sender_id=601)
+
+        async def hold(*messages, **kw):
+            chat = [ChatMessage(id=i, chat_id=601, text=t, from_owner=owner, date=now - timedelta(hours=h))
+                    for i, (t, owner, h) in enumerate(messages, 1)]
+            return await courtesy.opening_hold(FakeReader(chat, **kw), post, now)
+
+        self.assertIsNone(await hold(("driver ready", False, 300), ("got you", True, 299)))
+        self.assertIsNone(await hold(("ok", False, 30)), "their last word is over a day old")
+        self.assertIsNone(await hold(("what trucks?", False, 2), ("the newest we have 2023 FRHT", True, 1)))
+        self.assertEqual(await hold(("got you", True, 3), ("what is your MC?", False, 2)), courtesy.UNANSWERED)
+        self.assertEqual(await hold((words.replace("Atlanta GA", "Atlanta"), False, 100), ("sorry", True, 99)),
+                         courtesy.SAME_POST)
+        self.assertIsNone(await hold((words, False, 200), ("sorry", True, 199)), "older than a week")
+        self.assertIsNone(await hold(("Company driver", False, 100), ("ok", True, 99)), "too short to compare")
+        self.assertIsNone(await hold())
+        self.assertIsNone(await hold(fail=True), "an unreadable chat is treated as new")
 
 
 def msg(i, text, owner=False, **kw):
@@ -84,8 +103,13 @@ CASES = [
     {"id": "prefilter kept", "kind": "prefilter", "text": "Company driver, 6 yrs exp, OTR dry van, 80 cpm", "expect": {"dropped": False}},
     {"id": "comment", "kind": "scan", "posts": [msg(5, "dm")], "model": {"matches": []},
      "expect": {"model_called": False, "offered": [], "summary_has": "a comment"}},
-    {"id": "known recruiter held", "kind": "scan", "posts": [msg(6, "Company driver, 5 yrs exp, OTR dry van, 80 cpm")],
+    {"id": "known recruiter not asked", "kind": "scan", "posts": [msg(6, "Company driver, 5 yrs exp, OTR dry van, 80 cpm")],
      "author_chats": {"601": [msg(1, "Hello", owner=True)]},
+     "model": {"matches": [{"message_id": 6, "driver": "", "reason": "x", "messages": ["Hello"], "confidence": 90,
+                            "red_flags": [], "outside_rules": []}]},
+     "expect": {"offered": [6], "held": []}},
+    {"id": "their question waits: held", "kind": "scan", "posts": [msg(6, "Company driver, 5 yrs exp, OTR dry van, 80 cpm")],
+     "author_chats": {"601": [msg(1, "Hello", owner=True), msg(2, "what is your MC?")]},
      "model": {"matches": [{"message_id": 6, "driver": "", "reason": "x", "messages": ["Hello"], "confidence": 90,
                             "red_flags": [], "outside_rules": []}]},
      "expect": {"offered": [6], "held": [6]}},
@@ -108,7 +132,7 @@ CASES = [
 class ReplayTest(unittest.TestCase):
     def test_each_kind_passes_a_model_only_case_is_listed_and_a_change_fails(self):
         results = {case_id: (verdict, problems) for case_id, verdict, problems in replay.replay(CASES)}
-        for case_id in ("prefilter kept", "comment", "known recruiter held", "bro", "opener twice",
+        for case_id in ("prefilter kept", "comment", "known recruiter not asked", "their question waits: held", "bro", "opener twice",
                         "owner wrote after: not sent", "still the recruiter's turn: sent"):
             self.assertEqual(results[case_id][0], "pass", (case_id, results[case_id][1]))
         self.assertEqual(results["model only"][0], "model only")

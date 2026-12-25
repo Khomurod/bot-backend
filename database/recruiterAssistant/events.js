@@ -173,6 +173,18 @@ async function recentOpenersTo(authorId, days = 7) {
   }));
 }
 
+/** Openings that went out, or are on their way, since midnight today in `timezone` (OPENERS_PER_DAY). */
+async function openersToday(timezone) {
+  const { rows } = await query(
+    `SELECT COUNT(*)::int AS n
+       FROM recruiter_assistant_events
+      WHERE created_at >= (date_trunc('day', NOW() AT TIME ZONE $1) AT TIME ZONE $1)
+        AND source IN ('scan', 'catch_up') AND status IN ('sent', 'approved', 'sending') AND draft ? 'message_id'`,
+    [timezone],
+  );
+  return rows[0]?.n || 0;
+}
+
 /** Whether the owner was told a "Needs you" about this chat in the last `minutes` (another event than `exceptId`). */
 async function askedRecently(chatId, exceptId, minutes = 15) {
   const { rows } = await query(
@@ -230,6 +242,7 @@ module.exports = {
   hiringSource,
   recordEvent,
   findRecentOpener,
+  openersToday,
   recentOpenersTo,
   askedRecently,
   markOwnerNotified,
