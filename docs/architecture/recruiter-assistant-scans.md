@@ -106,12 +106,28 @@ stay in the rules text on the settings page: this repository is public.
   in your chat with the recruiter (#id, time)". If either cannot be read, the
   opening goes as approved (the hub's check above still stands).
 
+## At most 12 openings a day (`OPENERS_PER_DAY`)
+
+- Telegram limits an account that sends many cold messages. In December 2026 the
+  owner set at most 3 openings per scan and 12 a day. Both were only in the rules
+  text, and the model sees one group at a time, so it cannot count a day.
+- The hub counts the day (the owner's time zone): openings sent, approved or on
+  their way. After the 12th, a pick is recorded as `silent` ("Not offered: 12
+  openings already went out today, your limit") and the owner is not asked. It
+  does not count as offered: the same driver posted again tomorrow can be. An
+  opening already waiting for ✅ still goes out when the owner presses it.
+
 ## A recruiter the owner already talks to, and "bro" (`recruiter-assistant/courtesy.py`)
 
-- A scan pick whose author already has a private chat with the owner (any
-  message in it) is offered **held**: "you already have a chat with this
-  recruiter: answer there, or ✅ to send this opening" (9 December 2026: an
-  existing partner got a cold "Hello / still available?").
+- A recruiter who already has a private chat with the owner gets an opening
+  like anyone else. From 9 to 25 December 2026 each one waited for ✅, although
+  the owner had said on 16 December "that is not a reason to ask me", and many
+  expired unanswered.
+- Such an opening is still offered **held** in two cases, read from that chat:
+  their last message is less than a day old and has no answer yet (the opening
+  would push it out of sight), or nearly the same post is in the chat from the
+  last 7 days (60% of the words in common: "same driver?"). The week's memory
+  above ("already written to on …") stands too.
 - "bro" (9 December 2026: a draft to a woman said "85 berse bomadimi bro?"): a
   draft may say it only in a chat where the owner himself has written it
   (Telegram search of the chat, the owner's messages only). Anywhere else the

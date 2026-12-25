@@ -332,7 +332,7 @@ async function showPictures(telegram, ownerTelegramId, previews) {
  */
 async function recordWorkerEvent(body, { telegram } = {}) {
   const settings = await settingsStore.getSettings();
-  const event = await foldRepeatOpener(validate(body, settings.mode, settings));
+  const event = await foldRepeatOpener(validate(body, settings.mode, settings), settings.timezone);
   if (FIXES.includes(event.action)) await checkFix(event);
   // A simple reply goes by itself at a lower certainty than the owner's setting (migration 0127).
   const lower = event.draft ? trust.autoMinFor(event, settings.autoMinConfidence, await trustStore.streaks().catch(() => ({}))) : null;

@@ -27,6 +27,23 @@ December 2026 after three days of recruiter-watch's mistake list; each rule name
   the pictures posted as a reply under his HIRING card, only from the chat they came in, always held
   for ✅. A refusal (no HIRING chat, a missing line, a rule) is said in the decision's reason.
 
+## The recruiter is told "checking with safety" (`safety_note.py`)
+
+- The owner, 25 December 2026: after a post to HIRING the recruiter heard nothing until Safety
+  answered, unless the owner wrote it himself.
+- When a HIRING post goes out on the owner's ✅ (its preview says this too) and the tag for Safety is
+  under it, the outbox writes the fixed words "checking with safety" in the chat the documents came
+  from, as a reply to them. Once per post, no model, never on a timer (that was tried and removed on 9
+  December, [drafts](recruiter-assistant-drafts.md)).
+- Only in the recruiter's own private chat, or a group the assistant talks in where the recruiter posted
+  the documents; never in a group it only scans. Not when the owner's side said "checking", "will check"
+  or "to / with safety" there after the documents, within the last hour.
+- **It answers nothing the recruiter asked, so it never counts as the owner's answer.** What it wrote is
+  kept in memory (`Pipeline.notes`): the waiting drafts of that chat stay, a question asked a second
+  earlier is still answered, and Safety's answer about another driver is still relayed. After a restart
+  the note is an ordinary message of the owner's.
+- The post stands whatever happens here: when the recruiter could not be told, the owner's notice says so.
+
 ## HIRING and Safety in the chat (`hiring_context.py`)
 
 - The recruiter's cards in HIRING come with Safety's answer under each (#Approved, #NotApproved, a
@@ -74,4 +91,5 @@ December 2026 after three days of recruiter-watch's mistake list; each rule name
 ## Tests
 
 `recruiter-assistant/test_batch_1211.py`, `recruiter-assistant/test_chat_finish.py`,
+`recruiter-assistant/test_safety_note.py`,
 `tests/recruiterAssistantBatch1211.test.js`, `tests/recruiterAssistantWaitingPg.test.js`.

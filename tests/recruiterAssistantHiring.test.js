@@ -12,9 +12,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const rules = require('../lib/recruiterAssistant/settingsRules');
-const { sendPlan } = require('../lib/recruiterAssistant/messages');
+const { sendPlan, withStatus } = require('../lib/recruiterAssistant/messages');
 
 const ROOT = path.resolve(__dirname, '..');
 function stub(rel, exports) {
@@ -123,8 +124,16 @@ test('the pictures first, then the preview with ✅ / ✖; it waits for the owne
   assert.match(sent[1].text, /post this to HIRING\?/);
   assert.match(sent[1].text, /3rd party's referral → https:\/\/t\.me\/rec_ali/);
   assert.match(sent[1].text, /Then, as a reply under it: please check his mvr/);
+  // This ✅ also tells the recruiter: the preview names the very words safety_note.py sends.
+  const [, words] = /^TEXT = "(.+)"$/m.exec(fs.readFileSync(path.resolve(ROOT, 'recruiter-assistant/safety_note.py'), 'utf8'));
+  assert.ok(sent[1].text.includes(`Then, to the recruiter in that chat: "${words}"`));
   assert.equal(sent[1].extra.reply_markup.inline_keyboard[0][0].text, '✅ Send');
   assert.equal([...rows.values()][0].status, 'awaiting');
+});
+
+test('posted, but the recruiter could not be told: the notice says so', () => {
+  assert.match(withStatus('x', 'sent', 'The recruiter was not told', 'post_hiring'), /Status: ✅ Sent\. The recruiter was not told$/);
+  assert.match(withStatus('x', 'sent', null, 'post_hiring'), /Status: ✅ Sent\.$/);
 });
 
 test('one picture goes as a photo; no pictures are said in the preview', async () => {

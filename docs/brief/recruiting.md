@@ -250,7 +250,8 @@ model call checks every message before it can go out. Simple replies ("checking"
 the price question) go by itself at 80% (70% after five ✅ in a row); Safety's
 #Approved / #NotApproved goes back to the recruiter by itself (their private
 chat, or the one group where they offered the driver; when it cannot tell which
-driver, it waits for ✅); the owner's
+driver, it waits for ✅); right after a HIRING post the recruiter is told
+"checking with safety", unless the owner already said so; the owner's
 answers are learned within minutes, his corrections are shown to the model,
 and a weekly digest proposes rules for his ✅. In "Talk to the assistant" one
 message may carry several settings and rules at once (one ✅ applies them all,
@@ -266,8 +267,10 @@ read, checked against the rules, previewed with ✅, then posted to HIRING from
 his account; kept in memory only, one post per driver. It
 skips a post that asks for a driver, keeps owner-operator offers and team lease
 (never a solo lease or lease-to-own: in a chat, such a reply waits for the
-owner's ✅), asks the owner first before opening a recruiter he already talks
-to, and says "bro" only where the owner does; real cases are replayed before
+owner's ✅), opens a recruiter he already talks to like any other (asking first
+only when their last message waits for an answer or it may be the same driver),
+sends at most 12 openings a day (Telegram limits accounts that send many cold
+messages), and says "bro" only where the owner does; real cases are replayed before
 every change. Off by default; working hours with catch-up when they open; a daily
 dollar limit; settings and credentials on Settings → Recruiter Assistant
 (super admins). Its HIRING posts, in a later stage, are what Safety Approvals

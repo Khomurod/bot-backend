@@ -100,3 +100,20 @@ test('the openings sent to an author in the last days, newest first; a waiting o
   assert.deepEqual((await events.recentOpenersTo('601', 7)).map((e) => e.id), [second.id]);
   assert.deepEqual(await events.recentOpenersTo(null, 7), []);
 });
+
+test('the openings of a day are counted from midnight in the owner\'s zone: only those that go out', { skip: skipWithoutPg() }, async (t) => {
+  const { h, events } = await setup(t);
+  const zone = 'America/Chicago';
+  assert.equal(await events.openersToday(zone), 0);
+  for (const status of ['sent', 'approved', 'sending', 'awaiting', 'expired', 'rejected', 'failed', 'recorded']) {
+    const { event: e } = await events.recordEvent(event());
+    await setStatus(h, e.id, status);
+  }
+  assert.equal(await events.openersToday(zone), 3);
+  const { event: reply } = await events.recordEvent(event({ source: 'chat', chatId: '501', draft: { messages: ['got you'] } }));
+  await setStatus(h, reply.id, 'sent');
+  assert.equal(await events.openersToday(zone), 3, 'a reply is no opening');
+  await h.query(`UPDATE recruiter_assistant_events
+                    SET created_at = (date_trunc('day', NOW() AT TIME ZONE $1) AT TIME ZONE $1) - INTERVAL '1 second'`, [zone]);
+  assert.equal(await events.openersToday(zone), 0, 'yesterday does not count');
+});
