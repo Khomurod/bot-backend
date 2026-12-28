@@ -59,8 +59,8 @@ class Reader:
     async def newest_id(self, chat_id):
         return max((m.id for m in self.chats.get(chat_id, [])), default=0)
 
-    async def messages_after(self, chat_id, min_id, limit=100):
-        return [m for m in self.chats.get(chat_id, []) if m.id > min_id][:limit]
+    async def posts_after(self, chat_id, min_id, since):
+        return [m for m in self.chats.get(chat_id, []) if m.id > min_id and (m.date is None or m.date >= since)]
 
     async def history(self, chat_id, limit=20):
         return self.chats.get(int(chat_id), [])[-limit:]

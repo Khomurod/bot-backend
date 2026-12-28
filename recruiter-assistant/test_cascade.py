@@ -64,7 +64,7 @@ class RulesTest(unittest.TestCase):
         for risky in (["$600 works bro"], ["sorry, our age max is 60"], ["gtg by safety bro"]):
             self.assertFalse(cascade.chat_stands({**reply, "messages": risky}, H, 85), risky)
             self.assertTrue(cascade.chat_stands({**reply, "messages": risky}, S, 85), risky)
-        self.assertFalse(cascade.chat_stands({**reply, "action": "post_hiring"}, H, 85))
+        self.assertFalse(cascade.chat_stands({**reply, "held_by": ["it asks for your word"]}, S, 85), "not its own word")
         self.assertTrue(cascade.scan_stands([], 85), "nothing fits stands")
         self.assertFalse(cascade.scan_stands([{"action": "reply", "confidence": 70}], 85))
 

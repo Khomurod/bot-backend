@@ -24,23 +24,26 @@ docs/architecture/recruiter-assistant.md:
 import asyncio
 import uuid
 from collections import Counter
+from datetime import timedelta
 
 import catchup
 import chat_finish
 import chat_vision
-import courtesy
 import hiring_context
 import decisions
+import group_scan
 import phones
-import prefilter
 import pricing
 import prompts
-import scanning
+import recipients
 import schedule
 from asking import Asker
 
 HISTORY = 20
-SCAN_LIMIT = 200
+CHAT_TRIES = 10
+SCAN_RETRY_SECONDS = 600
+SWEEP_SECONDS = 3600
+MAX_IDS = 300  # as many message ids as the hub keeps with one decision
 
 
 class Pipeline:
@@ -51,6 +54,7 @@ class Pipeline:
         self.learner = learner
         self.hiring_cards = hiring_context.HiringCards(reader)
         self.finisher = chat_finish.ChatFinish(self)
+        self.scanner = group_scan.GroupScan(self)
         self.clock = clock
         self.log = log
         self.new_key = new_key or (lambda: uuid.uuid4().hex)
@@ -62,7 +66,9 @@ class Pipeline:
         self.was_open = False
         self.last_scan = {}
         self.last_event_at = None
+        self.last_sweep = clock()
         self.retry_chats = set()
+        self.failures = Counter()  # tries in a row that failed, by chat
         self.opened_now = set()
         self.notes = set()  # (chat, message) of safety_note.py: told to a recruiter, answers nothing
         self._locks = {}
@@ -187,34 +193,13 @@ class Pipeline:
         """Every chat it may write to: what it reads, the owner's contacts, and the HIRING chat."""
         return self.read_ids() | self.contact_ids() | self.hiring_ids()
 
-    def check_recipients(self, decision, chat_id):
-        """Turn contact names into chat ids, and refuse any recipient the owner did not allow.
+    def may_forward(self, source, to, chat_id):
+        """Whether messages may be forwarded from `source` to `to` (recipients.py), asked again by the outbox."""
+        return recipients.may_forward(source, to, chat_id, contacts=self.contact_ids(), hiring=self.hiring_ids())
 
-        "@username" is resolved and checked again just before sending (outbox.py).
-        """
-        actions = decision.get("actions") or []
-        if not actions:
-            return decision
-        names = {str(c.get("name", "")).strip().lower(): str(c.get("chatId")) for c in self.settings.get("contacts") or []}
-        allowed = self.allowed_ids() | {int(chat_id)}
-        refused = []
-        for a in actions:
-            to = names.get(a["to"].strip().lower(), a["to"].strip())
-            a["to"] = to
-            if not to.startswith("@") and not (to.lstrip("-").isdigit() and int(to) in allowed):
-                refused.append(to)
-            if a["type"] == "forward":
-                source = names.get(a["from_chat"].strip().lower(), a["from_chat"].strip())
-                a["from_chat"] = source
-                if not (source.lstrip("-").isdigit() and int(source) in allowed):
-                    refused.append(f"from {source}")
-        if refused:
-            held = decisions.ask_owner(
-                f"Held back: it would write to a chat you have not allowed ({', '.join(refused[:3])}). {decision.get('reason', '')}".strip(),
-                decision.get("messages"), actions)
-            held["held_by"] = ["a chat you have not allowed"]
-            return held
-        return decision
+    def check_recipients(self, decision, chat_id):
+        return recipients.check(decision, chat_id, contacts=self.settings.get("contacts") or [],
+                                allowed=self.allowed_ids(), hiring=self.hiring_ids())
 
     def active(self):
         # "ask" and "auto" decide exactly like "shadow"; the hub decides whether to ask
@@ -260,7 +245,7 @@ class Pipeline:
             "source": source,
             "chatId": str(chat_id) if chat_id is not None else None,
             "chatTitle": (info or {}).get("title"),
-            "messageIds": [str(i) for i in message_ids],
+            "messageIds": [str(i) for i in message_ids[-MAX_IDS:]],
             "outcome": outcome,
             "action": (decision or {}).get("action"),
             "draft": {k: v for k, v in (decision or {}).items()
@@ -304,7 +289,43 @@ class Pipeline:
     async def on_chat_quiet(self, chat_id):
         """The debouncer's handler: a watched chat has been quiet for a few seconds."""
         if chat_id in self.watched_ids():
-            await self.handle_chat(chat_id, "chat")
+            await self._try_chat(chat_id, "chat")
+
+    async def _try_chat(self, chat_id, source):
+        """Handle a chat; one that failed is tried again every minute (28 December 2026: a moment without
+        Telegram or the hub left the recruiter unanswered until he wrote again, or until the morning).
+        After CHAT_TRIES the owner is told, once a day for a chat it was reading, and the hourly sweep goes on."""
+        try:
+            await self.handle_chat(chat_id, source)
+            self.failures.pop(chat_id, None)
+            return
+        except Exception as err:  # noqa: BLE001 - one chat's failure must not stop the rest
+            self.log(f"[RA] chat {chat_id} failed: {type(err).__name__}: {err}")
+        self.failures[chat_id] += 1
+        known = str(chat_id) in self.cursors
+        if known and self.failures[chat_id] >= CHAT_TRIES and await self._tell_unanswered(chat_id):
+            self.failures.pop(chat_id, None)
+        else:
+            self.retry_chats.add(chat_id)
+
+    async def _tell_unanswered(self, chat_id):
+        try:
+            title = (await self.reader.chat_info(chat_id)).get("title")
+        except Exception:  # noqa: BLE001 - the id says which chat, too
+            title = None
+        return await self.tell_problem(chat_id, title, f"I could not handle the last messages in {title or f'chat {chat_id}'} "
+                                       f"({CHAT_TRIES} tries). Look there yourself.")
+
+    async def tell_problem(self, chat_id, title, reason):
+        """What it could not do, told to the owner once a day for a chat. @returns whether the hub took it."""
+        day = schedule.local_date(self.clock(), self.settings.get("timezone"))
+        try:
+            await self._record("system", chat_id, {"title": title}, [], "error", {"reason": reason},
+                               key=f"unhandled:{chat_id}:{day}")
+            return True
+        except Exception as err:  # noqa: BLE001 - told at the next try
+            self.log(f"[RA] could not tell the owner about {chat_id}: {type(err).__name__}")
+            return False
 
     async def handle_chat(self, chat_id, source):
         async with self._lock(chat_id):
@@ -339,7 +360,7 @@ class Pipeline:
         if info.get("is_private"):
             hiring_text = await self.hiring_cards.text(self.settings, theirs.sender_id, theirs.sender_username)
         user_text = chat_vision.with_pictures(prompts.chat_user_text(info, history, self._examples(chat_id, history), hiring_text),
-                                              await chat_vision.blocks(self.reader, chat_id, new))
+                                              await chat_vision.blocks(self.reader, chat_id, new, history))
         answer, decision, cost, extra = await self.asker.chat(
             user_text, [m.text for m in new if not m.from_owner], lambda a: self._finalize_chat(a, chat_id))
         if decision is None:
@@ -365,91 +386,41 @@ class Pipeline:
 
     async def scan_group(self, chat_id, source="scan"):
         async with self._lock(chat_id):
-            await self._scan_group(chat_id, source)
+            return await self.scanner.run(chat_id, source)
 
-    async def _scan_group(self, chat_id, source):
-        if not self.open_now():
-            return
-        key = str(chat_id)
-        if key not in self.cursors:
-            await self._advance(chat_id, await self.reader.newest_id(chat_id))
-            return
-        posts = await self.reader.messages_after(chat_id, self.cursors[key], limit=SCAN_LIMIT)
-        if not posts:
-            return
-        newest_id = posts[-1].id
-        candidates = [p for p in posts if not p.from_owner and p.text.strip()]
-        if not candidates:
-            await self._advance(chat_id, newest_id)
-            return
-        s = self.settings
-        dropped = Counter()
-        kept = []
-        for post in candidates:
-            reasons = [prefilter.COMMENT] if prefilter.is_comment(post.text) else prefilter.reasons_to_drop(
-                post.text, max_cpm=s.get("maxCpm") or 85, min_years=s.get("minExperienceYears") or 2,
-                max_age=s.get("maxDriverAge") or 60, max_percent=s.get("maxPercentPay") or 0)
-            if reasons:
-                dropped.update(reasons)
-            else:
-                kept.append(post)
-        info = await self.reader.chat_info(chat_id)
-        summary = f"{len(candidates)} new posts; {len(candidates) - len(kept)} dropped by the rules"
-        if dropped:
-            summary += " (" + ", ".join(f"{reason}: {n}" for reason, n in dropped.most_common()) + ")"
-        if not kept:
-            await self._record(source, chat_id, info, [p.id for p in candidates], "filtered", {"reason": summary + "."})
-            await self._advance(chat_id, newest_id)
-            return
-        if not self.budget_ok():
-            await self._budget_reached()
-            return
-        replied = await self._replied(chat_id, kept)
-        answer, result, cost, extra = await self.asker.scan(
-            prompts.scan_user_text(info, kept, replied), lambda a: self._finalize_scan(a, kept))
-        if result is None:
-            # The model could not be reached: nothing was paid, so try again next time.
-            self.log(f"[RA] scan of {chat_id} postponed: {answer['problem']}")
-            return
-        found, problem = result
-        matches = [m for m in found if not m.get("unsure") and not m.get("stopped")]
-        by_id = {p.id: p for p in kept}
-        for match in matches:
-            post = by_id[match["message_id"]]
-            match["author_id"] = str(post.sender_id) if post.sender_id else None
-            match["post_key"] = scanning.post_key(post.text)
-            hold = await courtesy.opening_hold(self.reader, post, self.clock()) if match.get("action") == "reply" else None
-            if hold:
-                match["held_by"] = list(match.get("held_by") or []) + [hold]
-            match, checked = await self.finisher.check_opening(match, post, info)
-            await self._record(source, chat_id, info, [post.id], "decided", match, cost=checked)
-        summary += f"; {len(kept)} read by the model" + scanning.summary_tail(found, matches, decisions.MIN_CONFIDENCE)
-        if problem:
-            summary += f" ({problem})"
-        await self._record(source, chat_id, info, [p.id for p in kept], "decided",
-                           {"action": "silent", "reason": summary + ".", **extra}, answer, cost)
-        await self._advance(chat_id, newest_id)
-
-    async def _replied(self, chat_id, kept):
-        """The messages the posts reply to (scanning.py), by id; none when they cannot be read."""
-        ids = scanning.replied_ids(kept)
-        if not ids:
-            return {}
+    async def _scan(self, chat_id, source="scan"):
+        """A group's pass on the timer. One that failed is made again in ten minutes, not at the next interval."""
+        interval = int(self.settings.get("scanIntervalMinutes") or 30) * 60
+        now = self.last_scan[chat_id] = self.clock()
         try:
-            found = await self.reader.by_ids(chat_id, ids)
-        except Exception as err:  # noqa: BLE001 - the posts are still judged, only without that context
-            self.log(f"[RA] replied messages in {chat_id} not read: {type(err).__name__}")
-            return {}
-        return {m.id: m for m in found if m is not None}
+            done = await self.scan_group(chat_id, source)
+        except Exception as err:  # noqa: BLE001 - one group's failure must not stop the rest
+            self.log(f"[RA] scan of {chat_id} failed: {type(err).__name__}: {err}")
+            done = False
+        if not done:
+            self.last_scan[chat_id] = now - timedelta(seconds=max(0, interval - SCAN_RETRY_SECONDS))
 
     # ---- the clock -----------------------------------------------------------
 
     async def catch_up(self):
+        self.last_sweep = self.clock()
         for chat_id in sorted(self.watched_ids()):
-            await self._safely(self.handle_chat(chat_id, "catch_up"), chat_id)
+            await self._try_chat(chat_id, "catch_up")
         for chat_id in self.scan_ids():
-            await self._safely(self.scan_group(chat_id, "catch_up"), chat_id)
-            self.last_scan[chat_id] = self.clock()
+            await self._scan(chat_id, "catch_up")
+
+    async def _sweep(self):
+        """Once an hour: a chat with a message nobody handled (Telegram did not report it, or handling it
+        failed for good) is handled a minute later, unless that happened meanwhile. One small read a chat."""
+        self.last_sweep = self.clock()
+        for chat_id in sorted(self.watched_ids()):
+            try:
+                newest = await self.reader.newest_id(chat_id)
+            except Exception as err:  # noqa: BLE001 - one unreadable chat must not stop the rest
+                self.log(f"[RA] could not look at chat {chat_id}: {type(err).__name__}")
+                continue
+            if newest > self.cursors.get(str(chat_id), newest):
+                self.retry_chats.add(chat_id)
 
     async def tick(self):
         """Once a minute: fresh settings, catch up when the window opens, scans on their interval."""
@@ -469,14 +440,15 @@ class Pipeline:
         self.retry_chats |= {c for c in self.watched_ids() if str(c) not in self.cursors}
         for chat_id in sorted(self.retry_chats):
             self.retry_chats.discard(chat_id)
-            await self._safely(self.handle_chat(chat_id, "chat"), chat_id)
+            await self._try_chat(chat_id, "chat")
+        if (self.clock() - self.last_sweep).total_seconds() >= SWEEP_SECONDS:
+            await self._sweep()
         interval = int(self.settings.get("scanIntervalMinutes") or 30) * 60
         now = self.clock()
         for chat_id in self.scan_ids():
             last = self.last_scan.get(chat_id)
             if last is None or (now - last).total_seconds() >= interval:
-                self.last_scan[chat_id] = now
-                await self._safely(self.scan_group(chat_id), chat_id)
+                await self._scan(chat_id)
 
     async def _safely(self, coroutine, chat_id):
         try:

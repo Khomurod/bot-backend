@@ -123,8 +123,7 @@ class ChatFinish:
         card, _, already = phones.pick_card(posts, theirs.sender_id, theirs.sender_username, docs["driver"])
         card = card or already
         if card is None:
-            note = f" (documents for {docs['driver']}: no HIRING post found for them)"
-            return {**decision, "reason": f"{decision.get('reason') or ''}{note}".strip()}
+            return self._say(decision, f"(documents for {docs['driver']}: no HIRING post found for them)")
         action = {"type": "add_docs", "to": str(int(hiring_id)), "card_id": int(card.id), "from_chat": str(chat_id),
                   "message_ids": docs["message_ids"], "driver": phones.card_name(card.text)[:90]}
         return {**decision, "actions": list(decision.get("actions") or []) + [action],
@@ -146,7 +145,15 @@ class ChatFinish:
             self.proposed[key] = self.clock()
             return decision
         except hiring.Refused as err:
-            note = f" (HIRING post not prepared: {err})"
+            note = f"(HIRING post not prepared: {err})"
         except Exception as err:  # noqa: BLE001 - said in the decision's reason, never guessed around
-            note = f" (HIRING post not prepared: {type(err).__name__})"
-        return {**decision, "reason": f"{decision.get('reason') or ''}{note}".strip()}
+            note = f"(HIRING post not prepared: {type(err).__name__})"
+        return self._say(decision, note)
+
+    @staticmethod
+    def _say(decision, note):
+        """The decision with a note the owner must see: a silent one, which is never told, becomes "Needs you"."""
+        reason = f"{decision.get('reason') or ''} {note}".strip()
+        if decision.get("action") == "silent" and not decision.get("actions"):
+            return {**decision, "action": "ask_owner", "reason": reason, "always_tell": True}
+        return {**decision, "reason": reason}

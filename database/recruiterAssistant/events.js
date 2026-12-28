@@ -198,8 +198,15 @@ async function askedRecently(chatId, exceptId, minutes = 15) {
   return rows.length > 0;
 }
 
-async function markOwnerNotified(id) {
-  await query('UPDATE recruiter_assistant_events SET owner_notified_at = NOW() WHERE id = $1', [id]);
+/** The owner got the notice; where it is, so a "Needs you" can be reminded as a reply to it. */
+async function markOwnerNotified(id, ownerChatId = null, ownerMessageId = null) {
+  await query(
+    `UPDATE recruiter_assistant_events
+        SET owner_notified_at = NOW(), owner_chat_id = COALESCE($2::bigint, owner_chat_id),
+            owner_message_id = COALESCE($3::bigint, owner_message_id)
+      WHERE id = $1`,
+    [id, ownerChatId ? String(ownerChatId) : null, ownerMessageId ?? null],
+  );
 }
 
 async function listRecent(limit = 50) {

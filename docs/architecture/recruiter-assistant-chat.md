@@ -6,7 +6,9 @@ December 2026 after three days of recruiter-watch's mistake list; each rule name
 ## The model sees the recruiter's pictures (`chat_vision.py`, `prompts.CHAT_JOB`)
 
 - The recruiter's new photos, image files and link previews (at most 4, 8 MB) go to the model with
-  the conversation as image blocks, each after its "#id", read into memory only.
+  the conversation as image blocks, each after its "#id", read into memory only. When there is room, the
+  pictures the same person sent before the new messages, within a day, go too, marked "sent earlier"
+  (28 December 2026: a "?" or "CHECK HIM" after the photos left the model without them, 10 times in two weeks).
 - From a CDL it reads the name, age, class, original issue date and restrictions; from a medical card
   its expiry; it checks them against the rules (age limit, CDL-A, minimum years; an automatic-only
   restriction is fine). A screenshot saying the driver is unavailable closes the lead. (Before: it could
@@ -25,7 +27,11 @@ December 2026 after three days of recruiter-watch's mistake list; each rule name
   already in HIRING, and never retired by a newer decision about the chat.
 - Documents that arrive later for a driver already posted (`hiring_docs`) become an `add_docs` action:
   the pictures posted as a reply under his HIRING card, only from the chat they came in, always held
-  for ✅. A refusal (no HIRING chat, a missing line, a rule) is said in the decision's reason.
+  for ✅. A refusal (no HIRING chat, a missing line, a rule) is said in the decision's reason; a silent
+  decision with one becomes "Needs you", since a silent one is never told (28 December 2026).
+- **The only way to HIRING.** The model's older action `post_hiring` (forward the documents, send the
+  caption) was always blocked as "no message to send", so a driver's papers brought a "Needs you" instead of
+  a preview. The model no longer has it (28 December 2026); the hub keeps the name for the preview's record.
 
 ## The recruiter is told "checking with safety" (`safety_note.py`)
 
@@ -91,5 +97,5 @@ December 2026 after three days of recruiter-watch's mistake list; each rule name
 ## Tests
 
 `recruiter-assistant/test_batch_1211.py`, `recruiter-assistant/test_chat_finish.py`,
-`recruiter-assistant/test_safety_note.py`,
+`recruiter-assistant/test_safety_note.py`, `recruiter-assistant/test_nothing_lost.py`,
 `tests/recruiterAssistantBatch1211.test.js`, `tests/recruiterAssistantWaitingPg.test.js`.

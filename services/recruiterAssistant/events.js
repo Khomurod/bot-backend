@@ -369,8 +369,9 @@ async function recordWorkerEvent(body, { telegram } = {}) {
     await approvalsStore.approveAutomatically(stored.id, settings.ownerTelegramId, Number.isInteger(sent?.message_id) ? sent.message_id : null);
   }
   if (!sent) return { inserted: true, notified: false };
-  await eventsStore.markOwnerNotified(stored.id).catch(() => {});
-  if (asking && Number.isInteger(sent.message_id)) {
+  const noticeId = Number.isInteger(sent.message_id) ? sent.message_id : null;
+  await eventsStore.markOwnerNotified(stored.id, noticeId && settings.ownerTelegramId, noticeId).catch(() => {});
+  if (asking && noticeId) {
     await approvalsStore.markAwaiting(stored.id, settings.ownerTelegramId, sent.message_id);
   }
   return { inserted: true, notified: true };

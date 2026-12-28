@@ -14,6 +14,16 @@ MAX_REPLIED = 20
 _NOT_WORD = re.compile(r"[^0-9a-z]+")
 
 
+async def oldest_first(newest_first, since):
+    """The messages of an async iterator that starts at the newest, back to `since`, oldest first."""
+    found = []
+    async for message in newest_first:
+        if message.date and message.date < since:
+            break
+        found.append(message)
+    return found[::-1]
+
+
 def post_key(text):
     """The same words in the same order give the same key, whatever the spacing, case or emoji."""
     words = _NOT_WORD.sub(" ", str(text or "").lower()).split()

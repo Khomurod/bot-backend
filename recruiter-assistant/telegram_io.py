@@ -13,6 +13,7 @@ from telethon.sessions import StringSession
 from telethon.tl.functions.messages import GetDialogFiltersRequest
 from telethon.tl.types import User
 
+import scanning
 from chat_message import ChatMessage, forward_name
 
 DEVICE = {
@@ -152,20 +153,19 @@ class TelegramReader:
         found = await self.client.get_messages(chat_id, limit=1)
         return found[0].id if found else 0
 
-    async def messages_after(self, chat_id, min_id, limit=100):
-        """Messages newer than `min_id`, oldest first."""
-        found = await self.client.get_messages(chat_id, min_id=int(min_id), limit=limit)
-        return [self._convert(m) for m in reversed(self._real(found))]
+    async def posts_after(self, chat_id, min_id, since, limit=3000):
+        """Every message newer than `min_id` and sent after `since`, oldest first, for a group's pass
+        (group_scan.py). Telegram gives the newest first, so a small `limit` would drop the older ones:
+        this one is twice the busiest group's day (December 2026), only against a runaway read."""
+        return await self._since(self.client.iter_messages(chat_id, min_id=int(min_id), limit=limit), since)
 
     async def messages_since(self, chat_id, since, limit=1500):
         """Messages sent after `since` (at most `limit`, the newest), oldest first. For learning."""
-        found = []
         # A second between pages of history, so a long first read stays far from Telegram's limits.
-        async for message in self.client.iter_messages(chat_id, limit=limit, wait_time=1):
-            if message.date and message.date < since:
-                break
-            found.append(message)
-        return [self._convert(m) for m in reversed(self._real(found))]
+        return await self._since(self.client.iter_messages(chat_id, limit=limit, wait_time=1), since)
+
+    async def _since(self, newest_first, since):
+        return [self._convert(m) for m in self._real(await scanning.oldest_first(newest_first, since))]
 
     async def history(self, chat_id, limit=20):
         """The last `limit` messages, oldest first."""
