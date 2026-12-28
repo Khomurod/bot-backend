@@ -123,7 +123,7 @@ The other rules:
 
 - **Instant:** the chats of the watch folder and `watch_chat_ids`. Messages are
   grouped per chat and handled when the chat has been quiet for a few seconds
-  (a person types in bursts).
+  (a person types in bursts). In a group, only [what is for the owner](recruiter-assistant-chat.md).
 - **Every `scan_interval_minutes`:** the groups of the scan folder and
   `scan_chat_ids`, everything from the cursor onwards.
 - **First sight of a chat sets its cursor to the newest message**, so turning

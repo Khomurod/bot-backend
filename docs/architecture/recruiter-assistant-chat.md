@@ -3,6 +3,18 @@
 Part of [the Recruiter Assistant](recruiter-assistant.md). The owner approved this batch on 11
 December 2026 after three days of recruiter-watch's mistake list; each rule names the case behind it.
 
+## Which messages of a partner's group are handled (`prefilter.for_owner`)
+
+- A private chat is handled whole. In a group of the watch folder a new message counts when it names the
+  owner, replies to the owner, **offers a driver** (a photo or file, or a post naming years of experience),
+  or comes from someone who offered one there within a day ("he wants 90", "can we do it?").
+- Other talk, a request for a driver and anything a bot posts (the website's applications) are passed over
+  without the model.
+- Until 28 December 2026 only the first two counted, so most drivers offered in partner groups were skipped
+  without a word (in two weeks 42 of 144 bursts were handled; the new rule takes 117).
+- The recruiter is the one who offered the driver, even when somebody else wrote last: the HIRING post's
+  referral and the recruiter's own cards in HIRING, now read for groups too, go by that person.
+
 ## The model sees the recruiter's pictures (`chat_vision.py`, `prompts.CHAT_JOB`)
 
 - The recruiter's new photos, image files and link previews (at most 4, 8 MB) go to the model with

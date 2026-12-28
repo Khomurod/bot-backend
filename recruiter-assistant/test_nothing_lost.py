@@ -10,7 +10,7 @@ import prompts
 import recipients
 import scanning
 from bursts import Debouncer
-from test_pipeline import DM, OLD, OPEN, SCAN, FakeBrain, FakeHub, FakeReader, msg
+from test_pipeline import DM, GROUP, OLD, OPEN, SCAN, FakeBrain, FakeHub, FakeReader, msg
 
 HIRING = -100555
 CONTACT = 424242
@@ -93,6 +93,53 @@ class GroupTest(Case):
 
     async def _down(self, *_args, **_kw):
         raise ConnectionError("down for a moment")
+
+
+class PartnerGroupTest(Case):
+    """A partner's group: drivers came without the owner's name on them and were skipped."""
+    PROFILE = "DRIVER PROFILE Type: company solo Experience: 6 years Pay: 80 cpm"
+
+    async def says(self, *messages, sender=None):
+        """The model's prompts for these new messages, sent `sender` = {id: who}."""
+        await self.make()
+        self.hub.cursor_store[str(GROUP)] = self.p.cursors[str(GROUP)] = 1
+        self.asked_for = []
+
+        async def text(_settings, recruiter_id, _username):
+            self.asked_for.append(recruiter_id)
+            return "<hiring>cards</hiring>"
+        self.p.hiring_cards.text = text
+        self.reader.chats[GROUP] = [msg(1, GROUP, "old", owner=True)] + [
+            type(m)(**{**m.__dict__, "sender_id": (sender or {}).get(m.id, m.sender_id)}) for m in messages]
+        await self.p.handle_chat(GROUP, "chat")
+        self.assertEqual(self.hub.cursor_store[str(GROUP)], messages[-1].id)
+        return [text for kind, text in self.brain.calls if kind == "chat"]
+
+    async def test_a_profile_or_papers_without_the_owners_name_are_answered(self):
+        self.assertEqual(len(await self.says(msg(2, GROUP, self.PROFILE))), 1)
+        self.assertEqual(len(await self.says(msg(2, GROUP, media="photo"), msg(3, GROUP, media="document: MVR.pdf"))), 1)
+
+    async def test_what_the_same_recruiter_adds_later_is_answered_too_for_a_day(self):
+        who = {2: 601, 3: 601}
+        self.assertEqual(len(await self.says(msg(2, GROUP, self.PROFILE), msg(3, GROUP, "he wants 90"), sender=who)), 1)
+        self.p.cursors[str(GROUP)] = 2
+        await self.p.handle_chat(GROUP, "chat")
+        self.assertEqual(len(self.brain.calls), 2)
+        old = msg(2, GROUP, self.PROFILE, date=OPEN - timedelta(days=2))
+        self.reader.chats[GROUP][1] = type(old)(**{**old.__dict__, "sender_id": 601})
+        self.p.cursors[str(GROUP)] = 2
+        await self.p.handle_chat(GROUP, "chat")
+        self.assertEqual(len(self.brain.calls), 2, "an offer from two days ago does not make every word of theirs an offer")
+
+    async def test_other_talk_a_request_and_a_bots_application_are_not(self):
+        for m in (msg(2, GROUP, "team, who has a reefer?"), msg(2, GROUP, "need a driver with 2 years of experience asap"),
+                  msg(2, GROUP, self.PROFILE, sender_username="Some_site_bot"), msg(2, GROUP, media="sticker")):
+            self.assertEqual(await self.says(m), [])
+
+    async def test_the_recruiter_is_the_one_who_offered_not_the_last_to_write(self):
+        found = await self.says(msg(2, GROUP, self.PROFILE), msg(3, GROUP, "@owner ok", mentions_owner=True), sender={2: 601, 3: 602})
+        self.assertEqual(self.asked_for, [601])
+        self.assertIn("<hiring>cards</hiring>", found[0])
 
 
 class ChatTest(Case):
