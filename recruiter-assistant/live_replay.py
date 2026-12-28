@@ -123,7 +123,7 @@ class ReplayRunner:
         if info.get("is_private"):
             hiring_text = await p.hiring_cards.text(p.settings, theirs.sender_id, theirs.sender_username)
         user_text = chat_vision.with_pictures(prompts.chat_user_text(info, history, p._examples(chat_id, history), hiring_text),
-                                              await chat_vision.blocks(reader, chat_id, new))
+                                              await chat_vision.blocks(reader, chat_id, new, history))
         answer, decision, cost, _extra = await p.asker.chat(
             user_text, [m.text for m in new if not m.from_owner], lambda a: p._finalize_chat(a, chat_id))
         if decision is None:

@@ -40,8 +40,8 @@ class FakeReader:
     async def newest_id(self, chat_id):
         return self.chats[chat_id][-1].id if self.chats[chat_id] else 0
 
-    async def messages_after(self, chat_id, min_id, limit=100):
-        return [m for m in self.chats[chat_id] if m.id > min_id][:limit]
+    async def posts_after(self, chat_id, min_id, since):
+        return [m for m in self.chats[chat_id] if m.id > min_id and (m.date is None or m.date >= since)]
 
     async def history(self, chat_id, limit=20):
         return self.chats[chat_id][-limit:]
@@ -284,7 +284,7 @@ class RecipientsTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("not allowed", d["reason"])
         forward = p.check_recipients({"action": "silent", "messages": [], "actions": [
             {"type": "forward", "to": "424242", "from_chat": "-100123123", "message_ids": [1]}], "reason": ""}, DM)
-        self.assertEqual(forward["action"], "ask_owner", "it may only forward from chats it reads")
+        self.assertEqual(forward["action"], "ask_owner", "it may only forward from this chat")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@ Pure. The model is told the same rules, but a prompt is advice and these are
 not: a draft that fails any check is turned into `ask_owner` with the reason
 (docs/architecture/recruiter-assistant.md → Deciding, step 3).
 
-- at most three messages, each short and not empty;
+- at most three messages, each short and not empty (`fit` joins a longer list into three first, and an
+  answer that is only too long keeps its ✅: `only_long`);
 - no dollar amount above the fee the owner lets it agree to on its own
   (`max_fee_usd`; 0 = never any amount: a fee is only ever answered "checking");
 - no CPM above the ceiling;
@@ -17,6 +18,7 @@ import protected
 
 MAX_MESSAGES = 3
 MAX_CHARS = 300
+TOO_LONG = f"a message longer than {MAX_CHARS} characters"
 
 _FLAGS = re.IGNORECASE
 # Every way an amount of money is written: "$600", "600 dollars", "usd 700", "1.5k".
@@ -31,6 +33,22 @@ SECRET_WORDS = re.compile(
     _FLAGS,
 )
 LINK = re.compile(r"https?://|\bwww\.|t\.me/", _FLAGS)
+
+
+def fit(messages, most=MAX_MESSAGES):
+    """The same words in at most `most` messages: the shortest neighbours are joined, a line each.
+
+    28 December 2026: a good answer in four messages was held back and never sent, only for the count."""
+    out = list(messages)
+    while len(out) > most:
+        n = min(range(len(out) - 1), key=lambda i: len(out[i]) + len(out[i + 1]))
+        out[n:n + 2] = [f"{out[n]}\n{out[n + 1]}"]
+    return out
+
+
+def only_long(problem):
+    """A problem the owner's ✅ can answer; every other one is never sent, ✅ or not."""
+    return problem == TOO_LONG
 
 
 def _number(text):
@@ -67,7 +85,7 @@ def problems(messages, max_cpm=85, max_fee_usd=0):
             found.append("an empty message")
             continue
         if len(text) > MAX_CHARS:
-            found.append(f"a message longer than {MAX_CHARS} characters")
+            found.append(TOO_LONG)
         money = amounts(text)
         if money and (ceiling <= 0 or any(a is None or a > ceiling for a in money)):
             found.append("names an amount of money" if ceiling <= 0 else f"names more than ${ceiling:g}")

@@ -97,7 +97,8 @@ async def run(conf):
     digest = Digest(brain, hub, charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     replay = ReplayRunner(pipeline)
     outbox = Outbox(reader, Sender(reader.client), hub, log=log, allowed_ids=pipeline.allowed_ids,
-                    on_opened=pipeline.note_opened, notes=pipeline.notes, watched_ids=pipeline.watched_ids)
+                    on_opened=pipeline.note_opened, notes=pipeline.notes, watched_ids=pipeline.watched_ids,
+                    may_forward=pipeline.may_forward)
     tasks = TaskPlanner(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids,
                         charge=pipeline.charge, budget_ok=pipeline.budget_ok, log=log)
     lookup = Lookup(reader, brain, hub, lambda: pipeline.settings, pipeline.read_ids, pipeline.hiring_ids,

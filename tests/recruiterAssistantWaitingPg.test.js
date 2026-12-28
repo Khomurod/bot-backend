@@ -43,6 +43,45 @@ test('a draft waiting 15 minutes is reminded once; a newer one, one waiting over
   assert.deepEqual(await approvals.dueForReminder(15, 60), [], 'once');
 });
 
+test('a "Needs you" is reminded once while nobody answered: not after the owner wrote, a newer notice, or a waiting draft', { skip: skipWithoutPg() }, async (t) => {
+  const { h, events, approvals } = await setup(t);
+  const ask = async (chatId, messageId, notice = 300, minutesAgo = 20, over = {}) => {
+    const id = await waiting(h, events, { chatId, messageIds: [messageId], action: 'ask_owner', draft: null, ...over }, minutesAgo, notice);
+    await h.query("UPDATE recruiter_assistant_events SET status = 'recorded' WHERE id = $1", [id]);
+    return id;
+  };
+  const cursor = (chatId, last) => h.query('INSERT INTO recruiter_assistant_cursors (chat_id, last_message_id) VALUES ($1, $2)', [chatId, last]);
+  const open = await ask('601', '7');
+  await cursor('601', 7);
+  const quiet = await ask('602', '7');
+  await waiting(h, events, { chatId: '602', messageIds: ['8'], action: 'silent', draft: null });
+  await h.query("UPDATE recruiter_assistant_events SET status = 'recorded' WHERE chat_id = 602", []);
+  await cursor('602', 8);
+  await ask('603', '7');
+  await cursor('603', 9); // the owner wrote message 9
+  await ask('604', '7');
+  const newer = await ask('604', '8');
+  await cursor('604', 8);
+  await ask('605', '7');
+  await waiting(h, events, { chatId: '605', messageIds: ['8'] }); // its own ✅ is reminded
+  await ask('606', '7', null);
+  await ask('607', '7', 300, 5);
+  await ask('608', '7', 300, 20, { source: 'scan', draft: { messages: ['$900'], message_id: 12 } });
+  assert.deepEqual((await approvals.questionsDue(15, 60)).map((e) => e.id).sort(), [open, quiet, newer].sort());
+  assert.deepEqual(await approvals.questionsDue(15, 60), [], 'once');
+});
+
+test('the notice of a "Needs you" is kept, so it can be reminded, and a later mark without one keeps it', { skip: skipWithoutPg() }, async (t) => {
+  const { h, events } = await setup(t);
+  const { event } = await events.recordEvent({
+    eventKey: 'wt-notice', mode: 'auto', source: 'chat', chatId: '501', messageIds: ['7'], outcome: 'decided', action: 'ask_owner', draft: null,
+  });
+  await events.markOwnerNotified(event.id, '42', 300);
+  await events.markOwnerNotified(event.id);
+  const { rows } = await h.query('SELECT owner_chat_id, owner_message_id, status FROM recruiter_assistant_events WHERE id = $1', [event.id]);
+  assert.deepEqual([Number(rows[0].owner_chat_id), Number(rows[0].owner_message_id), rows[0].status], [42, 300, 'recorded']);
+});
+
 test('older drafts of a conversation, or those the owner answered, are retired; openings, commands and other chats are not', { skip: skipWithoutPg() }, async (t) => {
   const { h, events, approvals } = await setup(t);
   const first = await waiting(h, events, { messageIds: ['7'] });

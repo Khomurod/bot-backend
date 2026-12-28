@@ -59,7 +59,7 @@ def scan_models(model):
 
 
 def high_stakes(decision):
-    if decision.get("action") == "post_hiring" or decision.get("actions"):
+    if decision.get("actions"):
         return True
     text = " ".join(str(m) for m in decision.get("messages") or [])
     return bool(guards.amounts(text) or STAKES.search(text))
@@ -74,7 +74,7 @@ def _confidence(item):
 
 def chat_stands(decision, model, min_confidence):
     """Whether this model's decision is the one to use, or the next model is asked."""
-    if decision.get("action") == "ask_owner":
+    if decision.get("action") == "ask_owner" or decision.get("held_by"):
         return False
     if _confidence(decision) < min_confidence:
         return False

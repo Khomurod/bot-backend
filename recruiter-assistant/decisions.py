@@ -2,9 +2,13 @@
 
 Pure. The model must answer in one of two JSON shapes (structured output, so
 the API itself enforces them) and choose ONE action from a closed list.
-Anything else — text that is not JSON, an unknown action, a refusal, low
-confidence, or a draft the guards hold — becomes `ask_owner`: the owner
-answers, exactly as happens today.
+Anything else (text that is not JSON, an unknown action, a refusal, or a
+draft the guards refuse) becomes `ask_owner`: the owner answers himself.
+
+28 December 2026: a draft the model was not sure of, or suggested with its own
+question, was shown as "Needs you" with no way to send it (22 of 82 in two
+weeks). Now it stays a draft with `held_by`, so it waits for the owner's ✅
+like any other; only what the guards refuse has no button.
 """
 import json
 
@@ -12,8 +16,10 @@ import guards
 import phones
 import protected
 
-ACTIONS = ("reply", "post_hiring", "ask_owner", "silent")
-SENDING_ACTIONS = ("reply", "post_hiring")
+# A driver goes to HIRING only through "hiring_post" (a preview with ✅). The older action "post_hiring" was
+# always blocked as "no message to send" (28 December 2026), so the model no longer has it.
+ACTIONS = ("reply", "ask_owner", "silent")
+ASKS = "it asks for your word: ✅ sends it as written"
 MIN_CONFIDENCE = 70
 # The same closed list as lib/recruiterAssistant/trust.js.
 REPLY_TYPES = ("price_question", "acknowledge", "checking", "truck_year", "documents_request",
@@ -148,7 +154,7 @@ def _extra_actions(raw):
             problems.append("an action without a recipient")
             continue
         if item["type"] == "send":
-            messages = _strings(item.get("messages"))
+            messages = guards.fit(_strings(item.get("messages")))
             if not messages:
                 problems.append("a send with no message")
                 continue
@@ -206,7 +212,7 @@ def _finalize_chat(text, max_cpm=85, max_fee_usd=0):
     except ParseError as err:
         return ask_owner(f"Not sure what to do: {err}.")
     action = data.get("action")
-    messages = _strings(data.get("messages"))
+    messages = guards.fit(_strings(data.get("messages")))
     reason = str(data.get("reason") or "").strip()[:500]
     extra, extra_problems = _extra_actions(data.get("actions"))
     if action not in ACTIONS:
@@ -216,22 +222,26 @@ def _finalize_chat(text, max_cpm=85, max_fee_usd=0):
     except (TypeError, ValueError):
         confidence = 0
     held = list(extra_problems)
-    if action in SENDING_ACTIONS:
+    if action == "reply" or (action == "ask_owner" and messages):
         held += guards.problems(messages, max_cpm=max_cpm, max_fee_usd=max_fee_usd)
     for a in extra:
         if a["type"] == "send":
             held += guards.problems(a["messages"], max_cpm=max_cpm, max_fee_usd=max_fee_usd)
     held = list(dict.fromkeys(held))
-    if held:
+    if any(not guards.only_long(h) for h in held):
         decision = ask_owner(f"Held back: {'; '.join(held)}. {reason}".strip(), messages, extra)
         decision["held_by"] = held
         return decision
-    if (action in SENDING_ACTIONS or extra) and confidence < MIN_CONFIDENCE:
-        return ask_owner(f"Not sure enough ({confidence}%): {reason}".strip(), messages, extra)
+    if action == "ask_owner" and (messages or extra):
+        action = "reply" if messages else "silent"
+        held.append(ASKS)
+    elif (action == "reply" or extra) and confidence < MIN_CONFIDENCE:
+        held.append(f"not sure enough ({max(0, confidence)}%)")
     # The hub sends by itself in mode "auto" only what is sure enough (the owner's setting).
-    decision = {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": [],
+    decision = {"action": action, "messages": messages, "actions": extra, "reason": reason, "held_by": held,
                 "confidence": max(0, min(100, confidence))}
-    if data.get("reply_type") in REPLY_TYPES:
+    # A draft it was not sure of says nothing about how far its simple replies can be trusted (trust.js).
+    if data.get("reply_type") in REPLY_TYPES and not held:
         decision["reply_type"] = data["reply_type"]
     raw = data.get("driver_phone") if isinstance(data.get("driver_phone"), dict) else {}
     if str(raw.get("phone") or "").strip():
@@ -265,7 +275,7 @@ def finalize_scan(text, allowed_ids, max_cpm=85, max_fee_usd=0):
         if message_id not in allowed or message_id in seen:
             continue
         seen.add(message_id)
-        messages = _strings(item.get("messages"))
+        messages = guards.fit(_strings(item.get("messages")))
         reason = str(item.get("reason") or "").strip()[:500]
         # Religion, national origin, race and skin colour never count (protected.py, 11 December 2026).
         outside = [o[:100] for o in protected.without_protected(_strings(item.get("outside_rules")))[:MAX_FLAGS]]

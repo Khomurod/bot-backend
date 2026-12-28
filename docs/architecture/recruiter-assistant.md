@@ -125,7 +125,7 @@ The other rules:
   grouped per chat and handled when the chat has been quiet for a few seconds
   (a person types in bursts).
 - **Every `scan_interval_minutes`:** the groups of the scan folder and
-  `scan_chat_ids`, from the cursor onwards.
+  `scan_chat_ids`, everything from the cursor onwards.
 - **First sight of a chat sets its cursor to the newest message**, so turning
   the feature on never answers history, **except what still waits for the
   owner from the last two hours** (`recruiter-assistant/catchup.py`, owner
@@ -151,9 +151,9 @@ The other rules:
   window nothing is decided and no cursor moves. When the window opens, the
   worker reads every watched chat from its cursor and handles what came in
   overnight (owner, 8 December 2026: "answer them at 6:00").
-- **A chat is answered only when the recruiter's message is the newest one in
-  it.** If the owner already answered (at night, or while paused),
-  there is nothing to do. This one rule is what makes catch-up and pause safe.
+- **A chat is answered only when the recruiter's message is the newest one in it** (what makes catch-up and
+  pause safe). **One that failed is tried every minute** (28 December 2026), after ten tries the owner is
+  told; once an hour a message Telegram never reported is looked for (`pipeline.py`, `_try_chat`, `_sweep`).
 - **Pause** (`/recruiter` in the Wenze bot, or the page) stops deciding; it
   keeps the mode, so Resume returns to it.
 
@@ -166,13 +166,13 @@ The other rules:
    dropped before anything is paid for.
 2. **The model** (the owner's choice of Claude model, Sonnet by default) gets
    the owner's rules text and the chat, and must answer in a fixed JSON shape
-   with one action from a closed list: `reply`, `post_hiring`, `ask_owner`,
-   `silent`. Anything else, unparseable output or a refusal becomes
-   `ask_owner`. Low confidence becomes `ask_owner`. A forward is marked as one,
+   with one action from a closed list: `reply`, `ask_owner`, `silent`.
+   Anything else, unparseable output or a refusal becomes `ask_owner`.
+   Low confidence holds the draft for the owner's ✅. A forward is marked as one,
    with whose words it copies (8 December 2026: the opening's forwarded post
    was read as the owner's own offer, and the recruiter's CDL photos as a puzzle).
 3. **Guards, no model** (`recruiter-assistant/guards.py`), on every message it
-   would send: at most three short messages; no dollar amount above
+   would send: at most three short messages (more are joined); no dollar amount above
    `max_fee_usd` (the recruiter's fee the owner lets it agree to on its own;
    0, the default, means no amount at all and a fee is only ever answered
    "checking"); no CPM above the ceiling; nothing that looks like a card
@@ -298,16 +298,16 @@ code for that."
 
 - Besides answering in the chat it reads, a decision may carry up to five
   `actions`: **send** 1 to 3 messages to another chat, or **forward** messages
-  (an album stays an album) from a chat it reads to another chat. Posting a
-  driver to HIRING is spelled the same way: forward the documents, send the
-  caption, both to the hiring chat; the caption never goes to the recruiter.
+  (an album stays an album) to one of the owner's contacts. A driver goes to
+  HIRING only through the preview (recruiter-assistant-chat.md); words sent to
+  HIRING, and a forward out of it, always wait for ✅.
 - **Who may receive** is checked in code, never left to the model: the chats
   of the two folders, `watch_chat_ids` / `scan_chat_ids`, the chat being
   answered, and the owner's `contacts` (`[{name, chatId}]`, edited on the page
   or by a ✅ on a chat proposal). A contact name is turned into its id; any
   other recipient turns the decision into `ask_owner` before it is recorded,
-  and "@username" is resolved and checked again right before sending. A
-  forward may only come from a chat it reads.
+  and "@username" is resolved and checked again right before sending. A forward
+  comes only from this chat or HIRING, never to a recruiter (`recipients.py`).
 - **Every text it would send passes the guards** (no money above the fee limit,
   no CPM above the ceiling, no card / SSN / code / link); one failed action
   holds the whole decision for the owner.

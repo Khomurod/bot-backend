@@ -70,10 +70,11 @@ def item(id_, **over):
 
 
 class OutboxTest(unittest.IsolatedAsyncioTestCase):
-    async def run_with(self, history, items, sender=None, allowed=frozenset({424242})):
+    async def run_with(self, history, items, sender=None, allowed=frozenset({424242}), contacts=frozenset({424242})):
         self.sender = sender or FakeSender()
         self.hub = FakeHub(items)
-        await Outbox(FakeReader(history), self.sender, self.hub, log=lambda *_: None, allowed_ids=lambda: set(allowed)).run_once()
+        await Outbox(FakeReader(history), self.sender, self.hub, log=lambda *_: None, allowed_ids=lambda: set(allowed),
+                     may_forward=lambda source, to, chat: to in contacts and source in (chat, 777777)).run_once()
 
     async def test_extra_actions_go_to_allowed_chats_in_order(self):
         draft = {"messages": [], "actions": [
@@ -88,6 +89,14 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
             {"chatId": "424242", "messageId": "920"},
         ])
         self.assertEqual(self.hub.results[0][1], "sent")
+
+    async def test_documents_go_only_where_the_rule_allows_at_send_time(self):
+        hiring = 777777
+        for source, to in ((hiring, DM), (502, 424242), (DM, hiring)):
+            draft = {"messages": [], "actions": [{"type": "forward", "to": str(to), "from_chat": str(source), "message_ids": [5]}]}
+            await self.run_with([msg(7, DM)], [item("8", draft=draft)], allowed=frozenset({424242, hiring}))
+            self.assertEqual(self.sender.calls, [], (source, to))
+            self.assertEqual(self.hub.results[0][1], "failed")
 
     async def test_a_hiring_post_never_writes_its_caption_into_the_recruiters_chat(self):
         draft = {"messages": ["Company driver - 80 CPM"], "actions": [

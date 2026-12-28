@@ -54,13 +54,15 @@ class NotAllowed(Exception):
 
 class Outbox:
     def __init__(self, reader, sender, hub, log=print, allowed_ids=lambda: set(), on_opened=None,
-                 clock=lambda: datetime.now(timezone.utc), notes=None, watched_ids=lambda: set()):
+                 clock=lambda: datetime.now(timezone.utc), notes=None, watched_ids=lambda: set(),
+                 may_forward=lambda source, to, chat_id: False):
         self.reader = reader
         self.clock = clock
         self.sender = sender
         self.hub = hub
         self.log = log
         self.allowed_ids = allowed_ids
+        self.may_forward = may_forward  # pipeline.may_forward: the same rule once more, right before sending
         # Migration 0124: a chat it just opened is read from now on (pipeline.note_opened).
         self.on_opened = on_opened
         # `notes` is the pipeline's own set: what the note wrote answers nothing (safety_note.py).
@@ -144,7 +146,9 @@ class Outbox:
                     # The driver's phone into his HIRING card (phones.py): checked again right before editing.
                     await self.sender.add_phone(to, action["card_id"], action["phone"])
                 else:
-                    source = await self._recipient(action["from_chat"], chat_id)
+                    source = int(action["from_chat"])
+                    if not self.may_forward(source, to, chat_id):
+                        raise NotAllowed("messages may be forwarded only to your contacts, from this chat or HIRING")
                     self._note(sent, to, await self.sender.forward(to, source, action["message_ids"]))
             return "sent", None
         except NotAllowed as err:

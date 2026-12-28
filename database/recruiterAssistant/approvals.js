@@ -127,6 +127,40 @@ async function dueForReminder(minutes, withinMinutes = 60) {
 }
 
 /**
+ * The "Needs you" notices about a conversation (no draft to send, so no ✅)
+ * that still have no answer after `minutes`, each marked reminded in the same
+ * move (28 December 2026: 9 of 82 were never answered). Still open means: the
+ * owner's account wrote nothing in the chat since (the chat's cursor is not
+ * past the last message of its decisions: anything the account sends moves
+ * it), no later draft of the chat waits or is on its way, and no later notice
+ * asked again.
+ */
+async function questionsDue(minutes, withinMinutes = 60) {
+  const { rows } = await query(
+    `UPDATE recruiter_assistant_events AS e
+        SET reminded_at = NOW()
+      WHERE e.action = 'ask_owner' AND e.outcome = 'decided' AND e.status = 'recorded'
+        AND e.source IN ('chat', 'catch_up') AND NOT COALESCE(e.draft ? 'message_id', false)
+        AND e.reminded_at IS NULL AND e.owner_message_id IS NOT NULL
+        AND e.created_at < NOW() - make_interval(mins => $1::int)
+        AND e.created_at > NOW() - make_interval(mins => $2::int)
+        AND NOT EXISTS (
+          SELECT 1 FROM recruiter_assistant_events l
+           WHERE l.chat_id = e.chat_id AND l.id > e.id AND l.source IN ('chat', 'catch_up')
+             AND (l.status IN ('awaiting', 'approved', 'sending')
+                  OR (l.action = 'ask_owner' AND l.owner_message_id IS NOT NULL)))
+        AND NOT EXISTS (
+          SELECT 1 FROM recruiter_assistant_cursors c
+           WHERE c.chat_id = e.chat_id AND c.last_message_id > (
+             SELECT COALESCE(MAX(m), 0) FROM recruiter_assistant_events l, unnest(l.message_ids) AS m
+              WHERE l.chat_id = e.chat_id AND l.id >= e.id AND l.source IN ('chat', 'catch_up')))
+      RETURNING e.*`,
+    [Number(minutes), Number(withinMinutes)],
+  );
+  return rows.map(shape);
+}
+
+/**
  * A conversation's drafts still waiting for ✅ that are no longer what the
  * chat needs (9 December 2026: three near-identical drafts for one burst of
  * messages, and drafts still reminded after the owner had answered): those
@@ -217,6 +251,7 @@ module.exports = {
   decide,
   expireOld,
   dueForReminder,
+  questionsDue,
   supersedeInChat,
   sentLastHour,
   claimApproved,

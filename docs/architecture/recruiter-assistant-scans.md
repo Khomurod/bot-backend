@@ -18,6 +18,18 @@ owner's review of the scan picks of 8 December 2026.
 The owner's hiring rules themselves (pay, what counts as a red flag)
 stay in the rules text on the settings page: this repository is public.
 
+## Every post is read once (`recruiter-assistant/group_scan.py`)
+
+28 December 2026: a pass read the newest 200 messages only, and up to 442 came between two passes four hours
+apart; about 24% of two groups' messages on 22-23 December were stepped over, and nothing said so. The tests
+missed it because their fake Telegram gave the oldest messages first; the real one gives the newest.
+
+- A pass reads everything since the group's cursor, up to a day back (an older offer is gone).
+- The cursor moves only when the posts were judged. A pass that failed, that could not reach the model, or
+  whose answer could not be read is made again in ten minutes, not at the next interval. After three
+  unreadable answers in a row the posts are given up and the owner is told the group and how many.
+- A decision's record names at most 300 message ids (the hub refuses more).
+
 ## Judging a post (`recruiter-assistant/decisions.py`, `scanning.py`, `prompts.py`)
 
 - **A post's author's own earlier message is read with it.** The worker fetches

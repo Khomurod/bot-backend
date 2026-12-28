@@ -35,14 +35,29 @@ class FinalizeChatTest(unittest.TestCase):
         self.assertEqual(d["messages"], ["we can do $600"])
         self.assertIn("names an amount of money", d["held_by"])
 
-    def test_low_confidence_asks_the_owner(self):
-        self.assertEqual(decisions.finalize_chat(answer(confidence=55))["action"], "ask_owner")
+    def test_a_draft_it_is_not_sure_of_waits_for_the_owners_word(self):
+        d = decisions.finalize_chat(answer(confidence=55, reply_type="checking"))
+        self.assertEqual((d["action"], d["held_by"], d["confidence"]), ("reply", ["not sure enough (55%)"], 55))
+        self.assertNotIn("reply_type", d, "the owner's press on it teaches no trust")
+        d = decisions.finalize_chat(answer(action="ask_owner", messages=["checking bro"], confidence=95))
+        self.assertEqual((d["action"], d["messages"], d["held_by"]), ("reply", ["checking bro"], [decisions.ASKS]))
+
+    def test_what_the_guards_refuse_gets_no_button_even_as_a_suggestion(self):
+        for words in (["$900 works"], ["his ssn is 123-45-6789"], ["https://x.example"]):
+            d = decisions.finalize_chat(answer(action="ask_owner", messages=words), max_fee_usd=700)
+            self.assertEqual(d["action"], "ask_owner", words)
+
+    def test_a_long_answer_is_joined_not_refused(self):
+        d = decisions.finalize_chat(answer(messages=["Hello", "yes", "we have dry van", "what does he want?"], confidence=90))
+        self.assertEqual((d["action"], d["messages"], d["held_by"]),
+                         ("reply", ["Hello\nyes", "we have dry van", "what does he want?"], []))
+        d = decisions.finalize_chat(answer(messages=["a" * 301], confidence=90))
+        self.assertEqual((d["action"], d["held_by"]), ("reply", ["a message longer than 300 characters"]))
 
     def test_the_confidence_travels_with_the_decision_for_the_hub(self):
         # Stage 4: the hub sends by itself only what is sure enough (the owner's bar).
         self.assertEqual(decisions.finalize_chat(answer(confidence=92))["confidence"], 92)
         self.assertEqual(decisions.finalize_chat(answer(confidence=250))["confidence"], 100)
-        self.assertNotIn("confidence", decisions.finalize_chat(answer(confidence=55)))
 
     def test_silent_and_ask_owner_pass_through(self):
         self.assertEqual(decisions.finalize_chat(answer(action="silent", messages=[], confidence=20))["action"], "silent")
