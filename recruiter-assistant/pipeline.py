@@ -33,6 +33,7 @@ import hiring_context
 import decisions
 import group_scan
 import phones
+import prefilter
 import pricing
 import prompts
 import recipients
@@ -347,18 +348,16 @@ class Pipeline:
             await self.owner_wrote(chat_id, newest.id)
             return
         info = {**await self.reader.chat_info(chat_id), "id": chat_id}
-        if not info.get("is_private"):
-            owner_ids = {m.id for m in history if m.from_owner}
-            if not any(m.mentions_owner or m.reply_to in owner_ids for m in new if not m.from_owner):
-                await self._advance(chat_id, newest.id)
-                return
+        asked = new if info.get("is_private") else prefilter.for_owner(history, new)
+        if not asked:
+            await self._advance(chat_id, newest.id)
+            return
         if not self.budget_ok():
             await self._budget_reached()
             return
-        theirs = next((m for m in reversed(new) if not m.from_owner), newest)
-        hiring_text = ""
-        if info.get("is_private"):
-            hiring_text = await self.hiring_cards.text(self.settings, theirs.sender_id, theirs.sender_username)
+        # In a group somebody else may write last: the recruiter is the one who offered the driver.
+        theirs = next((m for m in reversed(asked) if prefilter.offers_driver(m)), asked[-1])
+        hiring_text = await self.hiring_cards.text(self.settings, theirs.sender_id, theirs.sender_username)
         user_text = chat_vision.with_pictures(prompts.chat_user_text(info, history, self._examples(chat_id, history), hiring_text),
                                               await chat_vision.blocks(self.reader, chat_id, new, history))
         answer, decision, cost, extra = await self.asker.chat(

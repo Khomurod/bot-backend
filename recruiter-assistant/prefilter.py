@@ -11,6 +11,7 @@ experience, age limit);
 nothing about a specific recruiter or group is written here.
 """
 import re
+from datetime import timedelta
 
 _FLAGS = re.IGNORECASE
 
@@ -94,6 +95,9 @@ COMMENT = "a comment, not a driver post"
 # The youngest anyone holds a CDL: experience plus this is the least the driver's age can be
 # (8 December 2026: "43 years" of experience was offered under an age limit of 60).
 CDL_MIN_AGE = 18
+# What a driver's papers arrive as (chat_message.py's media labels).
+PAPERS = ("photo", "link photo", "document")
+OFFERED_WITHIN = timedelta(hours=24)
 
 
 def _cpm_values(text):
@@ -136,6 +140,27 @@ def _ages(text):
 def is_comment(text):
     """Too short to offer a driver ("dm", "+", "pm me"): never sent to the model as a post."""
     return len(WORD.findall(str(text or ""))) < MIN_POST_WORDS
+
+
+def offers_driver(message):
+    """A group message that offers a driver: papers or photos, or a post naming years of experience.
+
+    Telegram keeps usernames ending in "bot" for bots (the website's applications come from one)."""
+    if message.from_owner or message.sender_username.lower().endswith("bot"):
+        return False
+    text = message.text or ""
+    return message.media.startswith(PAPERS) or bool(
+        not is_comment(text) and _experience_years(text) and not DEMAND.search(text))
+
+
+def for_owner(history, new):
+    """The new messages of a partner group the owner would answer: they name him or reply to him, offer a
+    driver, or come from someone who offered one there within a day ("he wants 90", "can we do it?")."""
+    owner_ids = {m.id for m in history if m.from_owner}
+    offers = [m for m in history if offers_driver(m)]
+    return [m for m in new if not m.from_owner and (
+        m.mentions_owner or m.reply_to in owner_ids
+        or any(o.sender_id == m.sender_id and m.date - o.date <= OFFERED_WITHIN for o in offers))]
 
 
 def reasons_to_drop(text, max_cpm=85, min_years=2.0, max_age=60, max_percent=30):

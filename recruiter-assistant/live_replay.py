@@ -119,9 +119,7 @@ class ReplayRunner:
             return {**row_for(item, {}, 0.0, "the messages are gone"), "outcome": "error"}
         info = {**await reader.chat_info(chat_id), "id": chat_id}
         theirs = next((m for m in reversed(new) if not m.from_owner), new[-1])
-        hiring_text = ""
-        if info.get("is_private"):
-            hiring_text = await p.hiring_cards.text(p.settings, theirs.sender_id, theirs.sender_username)
+        hiring_text = await p.hiring_cards.text(p.settings, theirs.sender_id, theirs.sender_username)
         user_text = chat_vision.with_pictures(prompts.chat_user_text(info, history, p._examples(chat_id, history), hiring_text),
                                               await chat_vision.blocks(reader, chat_id, new, history))
         answer, decision, cost, _extra = await p.asker.chat(
